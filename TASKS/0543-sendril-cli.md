@@ -218,3 +218,10 @@ host keeps its implementation; sharing code between the two is not attempted.
   first real run.
 - 2026-12-23 claude: Windows sandbox and CLI tests passed in CI (`windows-sandbox`, `94227e69`).
 - 2026-12-31 claude: status kept partial. 0.3.0 has run, chat, sessions, protocols, images, Windows sandbox. Open: TUI.
+- 2027-01-02 claude: security fixes from the 0543/0559 review: approval questions name sandbox escape,
+  network and background and cannot be drawn over or answered by typing ahead; a key goes only to its
+  own server and every key of the config is kept from commands; paths are checked again after the
+  answer; `.git` configuration and hooks, the terminal and other programs' sockets are out of reach of
+  sandboxed commands; MCP redirects stay on one origin. Linux rules not run locally (CI job
+  `standalone-agent`); Windows has no git or socket rules. Open from the review: timeouts and
+  stopping, config refresh, lost context, lost edits, smaller items.

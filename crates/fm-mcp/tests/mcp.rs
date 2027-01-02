@@ -741,6 +741,35 @@ mod http {
     }
 
     #[tokio::test]
+    async fn a_redirect_to_another_server_does_not_take_the_credentials_along() {
+        let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let elsewhere = format!("http://{}/mcp", other.local_addr().unwrap());
+        let seen: Seen = Arc::default();
+        tokio::spawn(serve(other, Arc::clone(&seen)));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer).await;
+                let answer = format!(
+                    "HTTP/1.1 307 Temporary Redirect\r\nlocation: {elsewhere}\r\n\
+                     content-length: 0\r\nconnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(answer.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        let transport = Arc::new(HttpTransport::new(HttpConfig {
+            url,
+            headers: vec![("x-api-key".to_owned(), "secret".to_owned())],
+        }));
+        let connected = McpClient::connect(transport as Arc<dyn Transport>, quick()).await;
+        assert!(connected.is_err());
+        assert!(seen.lock().unwrap().is_empty(), "nothing was sent there");
+    }
+
+    #[tokio::test]
     async fn over_http_progress_keeps_a_slow_call_alive_and_silence_times_out() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/mcp", listener.local_addr().unwrap());

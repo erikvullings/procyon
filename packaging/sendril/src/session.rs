@@ -69,10 +69,10 @@ pub struct RunOptions {
     pub unsandboxed: bool,
     /// Let commands read secret files and the API key variable.
     pub allow_secrets: bool,
-    /// The variable that holds the API key, which commands are not given.
-    pub api_key_env: Option<String>,
-    /// The file that holds it instead, its path resolved.
-    pub api_key_file: Option<PathBuf>,
+    /// The variables that hold API keys, in use or not; commands are not given them.
+    pub api_key_envs: Vec<String>,
+    /// The files that hold them instead, their paths resolved.
+    pub api_key_files: Vec<PathBuf>,
     /// Rules for single calls.
     pub rules: Vec<PermissionRule>,
     /// The sandbox mechanism to use instead of the one this computer offers (for tests).
@@ -703,8 +703,8 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     let custom = discover_custom(&store, &roots).await;
     let instructions = instructions_for(&store, &root, home.as_deref()).await;
     let team_name = team.as_ref().map(|team| team.name.clone());
-    let mut key_envs: Vec<String> = options.api_key_env.iter().cloned().collect();
-    let mut key_files: Vec<PathBuf> = options.api_key_file.iter().cloned().collect();
+    let mut key_envs: Vec<String> = options.api_key_envs.clone();
+    let mut key_files: Vec<PathBuf> = options.api_key_files.clone();
     let mut staff = std::collections::BTreeMap::new();
     if let Some(team) = team {
         for seat in team.members.values().flatten() {

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::command_effects::CommandAssessment;
 use crate::edit::{EditFile, EditRequest, MultiEdit};
 use crate::footprint::Footprint;
+use crate::paths::{git_internal_refusal, is_git_internal};
 use crate::policy::PermissionRule;
 use crate::registry::ToolRegistry;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool};
@@ -198,6 +199,9 @@ impl Transfer {
             Ok(names) => names,
             Err(problem) => return ToolOutcome::error(step, problem),
         };
+        if let Some(path) = [from, to].into_iter().find(|path| is_git_internal(path)) {
+            return ToolOutcome::error(step, git_internal_refusal(path));
+        }
         let Some(changes) = ctx.changes else {
             return ToolOutcome::error(step, "changing files is turned off.");
         };

@@ -151,10 +151,13 @@ impl LocalChanges {
                 format!("{name} changed since it was read. Read it again and redo the change."),
             );
         }
+        if let Err(error) = self.workspace.unmoved(target) {
+            return ToolOutput::error(format!("Could not change {name}"), error.to_string());
+        }
         let written = match &change {
             Change::Write { before, after } => {
                 if before.is_none()
-                    && let Err(error) = Workspace::create_parents(target)
+                    && let Err(error) = self.workspace.create_parents(target)
                 {
                     return ToolOutput::error(
                         format!("Could not create {name}"),
@@ -281,6 +284,13 @@ impl LocalChanges {
         Ok((source, target))
     }
 
+    /// Checks that both ends of a move or copy are where they were, and makes the folders above
+    /// the destination.
+    fn ready(&self, source: &WorkspacePath, target: &WorkspacePath) -> std::io::Result<()> {
+        self.workspace.unmoved(source)?;
+        self.workspace.create_parents(target)
+    }
+
     /// Removes a binary file or an empty folder, which have no text to show.
     async fn remove_without_text(
         &self,
@@ -316,6 +326,9 @@ impl LocalChanges {
             .await
         {
             return declined;
+        }
+        if let Err(error) = self.workspace.unmoved(target) {
+            return ToolOutput::error(step, error.to_string());
         }
         let removed = if folder {
             tokio::fs::remove_dir(target.absolute()).await
@@ -353,6 +366,9 @@ async fn write_text(target: &WorkspacePath, text: &str, create_new: bool) -> std
         options.create_new(true);
     } else {
         options.truncate(true).create(true);
+        // Not through a link put there since the check.
+        #[cfg(unix)]
+        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
     }
     let mut file = options.open(target.absolute()).await?;
     file.write_all(text.as_bytes()).await?;
@@ -424,7 +440,7 @@ impl FileChanges for LocalChanges {
         if tokio::fs::symlink_metadata(target.absolute()).await.is_ok() {
             return ToolOutput::error(step, format!("{to} appeared meanwhile."));
         }
-        let moved = match Workspace::create_parents(&target) {
+        let moved = match self.ready(&source, &target) {
             Ok(()) => tokio::fs::rename(source.absolute(), target.absolute()).await,
             Err(error) => Err(error),
         };
@@ -456,7 +472,7 @@ impl FileChanges for LocalChanges {
         {
             return declined;
         }
-        let copied = match Workspace::create_parents(&target) {
+        let copied = match self.ready(&source, &target) {
             Ok(()) => copy_new(&source, &target).await,
             Err(error) => Err(error),
         };

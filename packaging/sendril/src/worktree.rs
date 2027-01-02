@@ -457,7 +457,7 @@ fn apply(workspace: &Workspace, under: &Path, change: &Changed) -> Result<Option
     };
     match &written {
         Some(bytes) => {
-            Workspace::create_parents(&target).map_err(io)?;
+            workspace.create_parents(&target).map_err(io)?;
             std::fs::write(target.absolute(), bytes).map_err(io)?;
             #[cfg(unix)]
             if change.executable && change.before.is_none() {
@@ -466,7 +466,10 @@ fn apply(workspace: &Workspace, under: &Path, change: &Changed) -> Result<Option
                     .map_err(io)?;
             }
         }
-        None => std::fs::remove_file(target.absolute()).map_err(io)?,
+        None => {
+            workspace.unmoved(&target).map_err(io)?;
+            std::fs::remove_file(target.absolute()).map_err(io)?;
+        }
     }
     Ok(Some(Changed {
         before: current,

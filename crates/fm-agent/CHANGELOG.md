@@ -6,6 +6,11 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 
 ## 0.1.6
 
+- Security: on macOS and Linux a sandboxed command can no longer change `config`, `config.worktree`
+  and `hooks` of the repository in a writable folder (submodules included), open the terminal, or,
+  with network, reach the sockets of the person's other programs (macOS: any outside the writable
+  folders; Linux: session bus, Docker, tmux, SSH agent, X server and those under `/run`).
+- Security: file tools refuse to write in `.git` (`paths::is_git_internal`), for every host.
 - `CommandRunner::finished` (default: none) hands the turn loop the background processes that
   ended; `run_turn` tells the model before its next step, or when it would otherwise answer, and
   reports `TurnEvent::ProcessEnded`. A host no longer depends on the model polling `process_output`.

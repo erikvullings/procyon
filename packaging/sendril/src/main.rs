@@ -27,6 +27,7 @@ mod report;
 mod roles;
 mod session;
 mod sessions;
+mod shown;
 mod steer;
 mod stop;
 mod subagents;
@@ -61,6 +62,7 @@ use crate::mcp::Servers;
 use crate::report::Files;
 use crate::session::{Console, Services};
 use crate::sessions::{Session, Sessions};
+use crate::shown::visible;
 use crate::stop::Stop;
 use crate::web::{PublicWeb, Searxng};
 
@@ -72,16 +74,16 @@ struct StdConsole {
 impl Console for StdConsole {
     fn answer(&self, line: &str) {
         if !self.json {
-            println!("{line}");
+            println!("{}", visible(line));
         }
     }
 
     fn info(&self, text: &str) {
-        eprintln!("· {text}");
+        eprintln!("· {}", visible(text));
     }
 
     fn thought(&self, text: &str) {
-        eprintln!("{}", console::style(text).for_stderr().dim());
+        eprintln!("{}", console::style(visible(text)).for_stderr().dim());
     }
 }
 
@@ -235,7 +237,13 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
             team,
             background: background.clone(),
         };
-        let mut options = args.run_options(&settings);
+        if settings.key_withheld {
+            console.info(
+                "no API key is sent: the key of the config file is for another server; \
+                 --api-key-env names one for this server",
+            );
+        }
+        let mut options = args.run_options(&settings, &file);
         // Windows has no program that sandboxes another: this one does it itself.
         if cfg!(windows)
             && let Ok(program) = std::env::current_exe()

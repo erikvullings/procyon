@@ -26,6 +26,7 @@ use crate::hooks::{AfterTool, BeforeTool, Hook, HookCall, OnPrompt, TurnEndInfo}
 use crate::message::{ToolCallRecord, not_run_limit_result};
 use crate::outcome::{CallOutcome, CallReport};
 use crate::output::OutputHandle;
+use crate::paths::{git_internal_refusal, is_git_internal};
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
 use crate::registry::{ParsedCall, ToolCalling, ToolRegistry};
 use crate::reply::{FinishReason, ModelReply, Reasoning, RetryNotice};
@@ -1386,10 +1387,15 @@ async fn checked_footprint<I>(
     call: &ParsedCall<I>,
 ) -> Result<Footprint, String> {
     let footprint = call.tool.footprint(&call.args);
-    Ok(Footprint {
-        reads: checked_scope(ctx, footprint.reads).await?,
-        writes: checked_scope(ctx, footprint.writes).await?,
-    })
+    let reads = checked_scope(ctx, footprint.reads).await?;
+    let writes = checked_scope(ctx, footprint.writes).await?;
+    // Checked once links are resolved, for every host.
+    if let Scope::Paths(paths) = &writes
+        && let Some(path) = paths.iter().find(|path| is_git_internal(path))
+    {
+        return Err(git_internal_refusal(path));
+    }
+    Ok(Footprint { reads, writes })
 }
 
 pub(crate) async fn checked_scope(ctx: &ToolContext<'_>, scope: Scope) -> Result<Scope, String> {

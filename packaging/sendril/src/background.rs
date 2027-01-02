@@ -12,6 +12,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::approval::{Approver, Question};
+use crate::shown::visible;
 use crate::stop::Stop;
 
 /// How long a stopped task has to end by itself before it is dropped.
@@ -92,6 +93,7 @@ impl Background {
     }
 
     fn notify(&self, text: &str) {
+        let text = visible(text);
         match locked(&self.printer).as_mut() {
             Some(print) => print(format!("· {text}\n")),
             None => eprintln!("· {text}"),

@@ -9,7 +9,9 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use sendril_agent::normalize_footprint_path;
-use sendril_agent::paths::{is_credential_folder, is_secret_name};
+use sendril_agent::paths::{
+    git_internal_refusal, is_credential_folder, is_git_internal, is_secret_name,
+};
 use thiserror::Error;
 
 /// Why a path is not usable. The text goes to the model.
@@ -130,7 +132,7 @@ impl Workspace {
                 path.trim()
             )));
         }
-        self.existing(path)
+        Self::outside_git(self.existing(path)?)
     }
 
     /// Where a file the model wants to write goes: its folder must exist (the caller creates
@@ -172,15 +174,36 @@ impl Workspace {
         for name in missing.iter().rev() {
             absolute.push(name);
         }
-        self.inside(path, absolute)
+        Self::outside_git(self.inside(path, absolute)?)
     }
 
-    /// Creates the folders above `target`, which `for_writing` accepted.
-    pub fn create_parents(target: &WorkspacePath) -> io::Result<()> {
-        match target.absolute.parent() {
-            Some(parent) => std::fs::create_dir_all(parent),
-            None => Ok(()),
+    /// `path`, unless it lies in git's own folder, links followed.
+    fn outside_git(path: WorkspacePath) -> Result<WorkspacePath, PathError> {
+        if is_git_internal(&path.relative) {
+            return Err(PathError::Refused(git_internal_refusal(&path.relative)));
         }
+        Ok(path)
+    }
+
+    /// Whether `target` still is where it was found. A command that runs meanwhile may have put a
+    /// link in the place of a folder while the person read the question. Check just before the
+    /// change; the moment between the two is all that is left open.
+    pub fn unmoved(&self, target: &WorkspacePath) -> io::Result<()> {
+        if self.for_writing(&target.relative).as_ref() == Ok(target) {
+            return Ok(());
+        }
+        Err(io::Error::other(
+            "its folder was replaced while the change was waiting",
+        ))
+    }
+
+    /// Creates the folders above `target`, which `for_writing` accepted, when it still is there.
+    pub fn create_parents(&self, target: &WorkspacePath) -> io::Result<()> {
+        self.unmoved(target)?;
+        if let Some(parent) = target.absolute.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        self.unmoved(target)
     }
 
     /// `absolute` as a workspace path, when it lies inside the folder and names no secrets once
@@ -303,7 +326,7 @@ mod tests {
         let (_folder, workspace) = workspace();
         let target = workspace.for_writing("new/deep/file.txt").expect("inside");
         assert_eq!(target.relative(), "new/deep/file.txt");
-        Workspace::create_parents(&target).expect("folders");
+        workspace.create_parents(&target).expect("folders");
         assert!(target.absolute().parent().expect("parent").is_dir());
     }
 
@@ -327,6 +350,41 @@ mod tests {
         }
         assert!(workspace.for_writing("link/new.txt").is_err());
         assert!(workspace.for_writing("file-link").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_replaced_by_a_link_is_noticed_before_the_write() {
+        let (folder, workspace) = workspace();
+        let outside = tempfile::tempdir().expect("tempdir");
+        for name in ["src/new.rs", "later/new.rs"] {
+            let target = workspace.for_writing(name).expect("inside");
+            assert!(workspace.unmoved(&target).is_ok());
+            let parent = folder.path().join(name);
+            let parent = parent.parent().expect("parent");
+            if parent.exists() {
+                std::fs::rename(parent, folder.path().join("aside")).expect("rename");
+            }
+            std::os::unix::fs::symlink(outside.path(), parent).expect("link");
+            assert!(workspace.unmoved(&target).is_err(), "{name}");
+            assert!(workspace.create_parents(&target).is_err(), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_is_written_in_the_folder_of_git_also_not_through_a_link() {
+        let (folder, workspace) = workspace();
+        std::fs::create_dir_all(folder.path().join(".git/hooks")).expect("folder");
+        std::fs::write(folder.path().join(".git/config"), "x").expect("file");
+        std::os::unix::fs::symlink(folder.path().join(".git"), folder.path().join("alias"))
+            .expect("link");
+        for path in [".git/hooks/pre-commit", "alias/hooks/pre-commit"] {
+            assert!(workspace.for_writing(path).is_err(), "{path}");
+        }
+        assert!(workspace.entry("alias/config").is_err());
+        assert!(workspace.existing(".git/config").is_ok(), "reading is fine");
+        assert!(workspace.for_writing(".gitignore").is_ok());
     }
 
     #[cfg(unix)]

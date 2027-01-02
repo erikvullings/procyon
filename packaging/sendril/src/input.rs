@@ -2,7 +2,7 @@
 //! plain lines. Messages and the answers to approval questions come from the same place, so that no
 //! line is taken by the wrong one.
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -32,6 +32,8 @@ pub enum Typed {
 pub trait Lines: Send {
     /// Shows `prompt` (on `output`, unless the source draws its own) and reads one line.
     fn read(&mut self, prompt: &str, output: &mut dyn Write) -> Typed;
+    /// Drops what was typed before now, so that it does not answer a question not yet seen.
+    fn discard_typed(&mut self) {}
     /// Starts the next line read with `text`, begun while nothing was read.
     fn prefill(&mut self, _text: String) {}
     /// Keeps a message in the history.
@@ -65,10 +67,41 @@ impl<R: BufRead + Send> Lines for PlainLines<R> {
     }
 }
 
+/// The lines of standard input.
+struct StdinLines(PlainLines<std::io::BufReader<std::io::Stdin>>);
+
+impl Lines for StdinLines {
+    fn read(&mut self, prompt: &str, output: &mut dyn Write) -> Typed {
+        self.0.read(prompt, output)
+    }
+
+    fn discard_typed(&mut self) {
+        // Lines of a pipe were not typed too early: they are all there is.
+        if std::io::stdin().is_terminal() {
+            let read_ahead = self.0.0.buffer().len();
+            self.0.0.consume(read_ahead);
+            flush_terminal();
+        }
+    }
+}
+
+/// Drops what the terminal holds that nobody has read.
+#[cfg(unix)]
+fn flush_terminal() {
+    // Without a terminal there is nothing to drop.
+    let _ = rustix::termios::tcflush(
+        rustix::stdio::stdin(),
+        rustix::termios::QueueSelector::IFlush,
+    );
+}
+
+#[cfg(not(unix))]
+fn flush_terminal() {}
+
 /// The plain lines of standard input.
 pub fn stdin_lines() -> SharedLines {
-    Arc::new(Mutex::new(Box::new(PlainLines(std::io::BufReader::new(
-        std::io::stdin(),
+    Arc::new(Mutex::new(Box::new(StdinLines(PlainLines(
+        std::io::BufReader::new(std::io::stdin()),
     )))))
 }
 
@@ -195,6 +228,10 @@ impl Lines for EditedLines {
             Err(ReadlineError::Interrupted) => Typed::Interrupted,
             Err(_) => Typed::End,
         }
+    }
+
+    fn discard_typed(&mut self) {
+        flush_terminal();
     }
 
     fn prefill(&mut self, text: String) {

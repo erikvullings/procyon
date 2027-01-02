@@ -225,6 +225,111 @@ fn secret_files_are_hidden_by_name_from_a_command() {
         .windows(2)
         .filter(|pair| pair[0] == "/dev/null")
         .map(|pair| PathBuf::from(&pair[1]))
+        // Sockets of this computer are masked the same way.
+        .filter(|path| path.starts_with(folder.path().canonicalize().unwrap()))
         .collect();
     assert_eq!(masked, [nested.join(".env").canonicalize().unwrap()]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sandboxed_command_cannot_change_what_git_runs() {
+    let workspace = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let secret = tempfile::tempdir().unwrap();
+    let git = workspace.path().join(".git");
+    let submodule = git.join("modules/libs/one");
+    std::fs::create_dir_all(git.join("hooks")).unwrap();
+    std::fs::create_dir_all(&submodule).unwrap();
+    for file in [
+        "config",
+        "HEAD",
+        "modules/libs/one/HEAD",
+        "modules/libs/one/config",
+    ] {
+        std::fs::write(git.join(file), "as it was").unwrap();
+    }
+    let profile = profile(workspace.path(), temp.path(), secret.path(), false);
+    let run = |line: &str| {
+        run_sandboxed(
+            &profile,
+            &format!("cd '{}' && {line}", workspace.path().display()),
+        )
+    };
+    let Some((text, ok)) = run("cat .git/config && echo ref > .git/HEAD && echo x > .git/index")
+    else {
+        return;
+    };
+    assert!(ok, "git itself still works: {text}");
+    for line in [
+        "echo bad >> .git/config",
+        "echo bad > .git/hooks/pre-commit",
+        "echo bad > .git/modules/libs/one/config",
+        "echo bad > .git/modules/libs/one/hooks/pre-commit",
+        "mv .git other",
+        "mv .git/config other",
+        "ln .git/config other && echo bad >> other",
+    ] {
+        let (text, ok) = run(line).unwrap();
+        assert!(!ok, "{line}: {text}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(git.join("config")).unwrap(),
+        "as it was"
+    );
+
+    // A worktree: the file says where the repository is, so it stays too.
+    let tree = tempfile::tempdir().unwrap();
+    std::fs::write(tree.path().join(".git"), "gitdir: /there").unwrap();
+    let profile = self::profile(tree.path(), temp.path(), secret.path(), false);
+    let (_, ok) = run_sandboxed(
+        &profile,
+        &format!("echo x > '{}'", tree.path().join(".git").display()),
+    )
+    .unwrap();
+    assert!(!ok);
+}
+
+/// Seatbelt refuses the connection; bubblewrap hides the sockets it knows (`sockets.rs`).
+#[cfg(target_os = "macos")]
+#[test]
+fn a_command_with_network_reaches_no_program_of_the_person_over_a_socket() {
+    use std::os::unix::net::UnixListener;
+    let folder = || {
+        tempfile::Builder::new()
+            .prefix("s")
+            .tempdir_in("/tmp")
+            .unwrap()
+    };
+    let (workspace, outside) = (folder(), folder());
+    let temp = tempfile::tempdir().unwrap();
+    let secret = tempfile::tempdir().unwrap();
+    let _inside = UnixListener::bind(workspace.path().join("own")).unwrap();
+    let _other = UnixListener::bind(outside.path().join("docker")).unwrap();
+    let online = profile(workspace.path(), temp.path(), secret.path(), true);
+    let connect = |socket: PathBuf| {
+        // Nothing answers; 7 is curl's "could not connect".
+        let line = format!(
+            "curl -s -m 1 --unix-socket '{}' http://x/; test $? -ne 7",
+            socket.display()
+        );
+        run_sandboxed(&online, &line).unwrap()
+    };
+    let (text, ok) = connect(workspace.path().join("own"));
+    assert!(ok, "its own servers can be reached: {text}");
+    let (text, ok) = connect(outside.path().join("docker"));
+    assert!(!ok, "{text}");
+}
+
+#[test]
+fn the_terminal_is_out_of_reach() {
+    let text = seatbelt_profile(&profile(
+        Path::new("/w"),
+        Path::new("/t"),
+        Path::new("/d"),
+        true,
+    ));
+    let denied = text.find("(deny file-read-data file-write*").unwrap();
+    assert!(text[denied..].contains("(literal \"/dev/tty\")"), "{text}");
+    assert!(!text[..denied].contains("/dev/tty"), "{text}");
 }

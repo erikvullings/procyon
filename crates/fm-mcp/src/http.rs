@@ -23,6 +23,9 @@ const MAX_LISTENER_RECONNECTS: u32 = 5;
 /// Longest error body read from a failed request, in bytes.
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
+/// Most redirects followed for one request.
+const MAX_REDIRECTS: usize = 10;
+
 /// Where a server is and how to reach it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpConfig {
@@ -61,6 +64,28 @@ struct Inner {
     notify: mpsc::UnboundedSender<ServerNotification>,
 }
 
+/// A client that follows redirects only to where the server is: its headers are the person's
+/// credentials for that server, and reqwest would take a header such as `x-api-key` along to any
+/// other. Elsewhere the redirect is the answer, which then fails as one.
+fn client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= MAX_REDIRECTS {
+                attempt.error("too many redirects")
+            } else if attempt
+                .previous()
+                .first()
+                .is_some_and(|first| first.origin() == attempt.url().origin())
+            {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .build()
+        .expect("the HTTP client starts")
+}
+
 /// A server reached over HTTP.
 pub struct HttpTransport {
     inner: Arc<Inner>,
@@ -74,7 +99,7 @@ impl HttpTransport {
         let (notify, notifications) = mpsc::unbounded_channel();
         Self {
             inner: Arc::new(Inner {
-                client: reqwest::Client::new(),
+                client: client(),
                 config,
                 session: Mutex::new(None),
                 version: Mutex::new(PROTOCOL_VERSION),

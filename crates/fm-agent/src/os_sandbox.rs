@@ -3,7 +3,9 @@
 //! A command runs as the person, so the permission policy is the only thing between a mistaken or
 //! manipulated command and their files. The sandbox adds a second wall: the command may write only
 //! in the working folder and the temp folder, cannot see credential folders, and has no network
-//! unless the call asks for it. macOS uses Seatbelt (`sandbox-exec`), Linux bubblewrap (`bwrap`)
+//! unless the call asks for it. It can also not change the git configuration and hooks of the
+//! folder, reach the terminal, or give orders to the person's other programs over their sockets
+//! (macOS and Linux). macOS uses Seatbelt (`sandbox-exec`), Linux bubblewrap (`bwrap`)
 //! when it is installed. Windows uses an AppContainer, which the host turns on by being its own
 //! helper ([`run_helper`]). Elsewhere there is no sandbox, and that is reported, not hidden.
 //!
@@ -22,7 +24,11 @@ use crate::SandboxProfile;
 use crate::paths::{is_secret_name, secret_path_pattern, shared_template_pattern};
 
 mod app_container;
+mod git;
+mod sockets;
 pub use app_container::{HELPER_ARG, NOT_SANDBOXED, plain_path, run_helper};
+use git::GitControl;
+use sockets::Places;
 
 /// How commands can be sandboxed on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,10 +115,11 @@ fn real(path: &Path) -> PathBuf {
 
 /// The Seatbelt profile for `profile`. Later rules win, so the denials come last.
 pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
-    let quoted = |path: &Path| {
-        let text = real(path).to_string_lossy().into_owned();
+    let exact = |path: &Path| {
+        let text = path.to_string_lossy();
         format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
     };
+    let quoted = |path: &Path| exact(&real(path));
     let mut text = String::from(
         "(version 1)\n\
          (deny default)\n\
@@ -125,7 +132,7 @@ pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
          (allow file-read*)\n\
          (allow file-ioctl)\n\
          (allow file-write*\n\
-         \x20 (literal \"/dev/null\") (literal \"/dev/tty\") (literal \"/dev/dtracehelper\")\n\
+         \x20 (literal \"/dev/null\") (literal \"/dev/dtracehelper\")\n\
          \x20 (regex #\"^/dev/fd/\"))\n",
     );
     for folder in &profile.writable {
@@ -135,7 +142,39 @@ pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
         ));
     }
     if profile.network {
-        text.push_str("(allow network*)\n");
+        // Not the sockets of the person's other programs (Docker, tmux), which would do anything
+        // for the command; names are looked up over one.
+        text.push_str(
+            "(allow network*)\n\
+             (deny network-outbound (remote unix-socket))\n\
+             (allow network-outbound (literal \"/private/var/run/mDNSResponder\"))\n",
+        );
+        for folder in &profile.writable {
+            text.push_str(&format!(
+                "(allow network-outbound (subpath {}))\n",
+                quoted(folder)
+            ));
+        }
+    }
+    // A command on the terminal could draw over a question to the person, or read their answer.
+    text.push_str(
+        "(deny file-read-data file-write*\n\
+         \x20 (literal \"/dev/tty\") (regex #\"^/dev/ttys[0-9]+$\"))\n",
+    );
+    for control in profile
+        .writable
+        .iter()
+        .map(|folder| GitControl::of(&real(folder)))
+    {
+        if let Some(entry) = &control.entry {
+            text.push_str(&format!("(deny file-write* (literal {}))\n", exact(entry)));
+        }
+        for path in &control.fixed {
+            text.push_str(&format!(
+                "(deny file-write* file-link (subpath {}))\n",
+                exact(path)
+            ));
+        }
     }
     // Also every place a file or its folder could be moved to and read from.
     let by_name = profile.secrets_in.iter().chain(
@@ -167,16 +206,23 @@ pub fn seatbelt_profile(profile: &SandboxProfile) -> String {
 }
 
 /// The arguments of `bwrap` that run `command` under `profile`: the whole file system read-only,
-/// the writable folders bound read-write, credential folders hidden behind empty ones, and the
-/// network namespace unshared unless the profile allows the network.
+/// the writable folders bound read-write except their git configuration and hooks, credential
+/// folders and the sockets of the person's other programs hidden, and the network namespace
+/// unshared unless the profile allows the network.
 pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
         .into_iter()
         .map(OsString::from)
         .collect();
+    let sockets = Places::here();
+    sockets.hide_runtime_folders(&mut args);
     for folder in &profile.writable {
         let folder = real(folder);
         args.extend(["--bind".into(), folder.clone().into(), folder.into()]);
+    }
+    sockets.hide_sockets(&profile.writable, &mut args);
+    for folder in &profile.writable {
+        keep_git(&mut args, &GitControl::of(&real(folder)));
     }
     for denied in &profile.denied {
         if denied.is_dir() {
@@ -204,6 +250,30 @@ pub fn bubblewrap_args(profile: &SandboxProfile, command: &Command) -> Vec<OsStr
     args.push(command.get_program().to_owned());
     args.extend(command.get_args().map(ToOwned::to_owned));
     args
+}
+
+/// Lets the command read but not change what makes git run programs.
+fn keep_git(args: &mut Vec<OsString>, control: &GitControl) {
+    let bind = |args: &mut Vec<OsString>, how: &str, path: &Path| {
+        args.extend([how.into(), path.into(), path.into()]);
+    };
+    // A folder that is a mount of its own cannot be moved away.
+    if let Some(entry) = control.entry.as_deref().filter(|entry| entry.is_dir()) {
+        bind(args, "--bind", &real(entry));
+    }
+    for path in &control.fixed {
+        if path.exists() {
+            bind(args, "--ro-bind", path);
+        } else if path.ends_with("hooks") {
+            // Nothing to protect yet, but one could be added: an empty folder that stays so.
+            args.extend([
+                "--tmpfs".into(),
+                path.into(),
+                "--remount-ro".into(),
+                path.into(),
+            ]);
+        }
+    }
 }
 
 /// Makes `file` read as empty and refuse changes.
@@ -275,7 +345,8 @@ pub fn wrap(
 
 /// What the model is told when a sandboxed command failed in a way a sandbox causes.
 const REFUSAL_HINT: &str = "\nThe command ran in a sandbox: it can write only in the working \
-     folder and the temp folder, cannot read credential folders and has no network. If it was \
+     folder and the temp folder (not the git configuration and hooks), cannot read credential \
+     folders and has no network. If it was \
      refused something it must do, call exec again with `network` (to download or call a server) \
      or `unsandboxed` (to run as the person); say why in `explanation`, because the person is asked.";
 

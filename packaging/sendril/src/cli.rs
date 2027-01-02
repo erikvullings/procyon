@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::config::{Choices, ModelFlags, Protocol, Settings};
+use crate::config::{Choices, ConfigFile, ModelFlags, Protocol, Settings};
 use crate::session::RunOptions;
 
 /// The text `--help` ends with: what the program does not do yet.
@@ -332,8 +332,11 @@ impl RunArgs {
     }
 
     /// What the run may do, from the resolved settings (flag, environment, profile or file).
-    pub fn run_options(&self, settings: &Settings) -> RunOptions {
+    pub fn run_options(&self, settings: &Settings, file: &ConfigFile) -> RunOptions {
         let permissions = settings.permissions;
+        let (mut api_key_envs, mut api_key_files) = file.keys();
+        api_key_envs.extend(settings.api_key_env.clone());
+        api_key_files.extend(settings.api_key_file.clone());
         RunOptions {
             agent: self.agent.clone(),
             requires: self.requires.clone(),
@@ -344,10 +347,14 @@ impl RunArgs {
             allow_exec: permissions.allow_exec,
             unsandboxed: permissions.unsandboxed,
             allow_secrets: permissions.allow_secrets,
-            api_key_env: settings.api_key_env.clone(),
-            api_key_file: settings.api_key_file.as_deref().and_then(|written| {
-                crate::config::key_path(written, &crate::config::ProcessEnv).ok()
-            }),
+            api_key_envs,
+            // One that cannot be resolved is not used, and has nothing to hide.
+            api_key_files: api_key_files
+                .iter()
+                .filter_map(|written| {
+                    crate::config::key_path(written, &crate::config::ProcessEnv).ok()
+                })
+                .collect(),
             rules: settings.rules.clone(),
             mechanism: None,
             auto_approve: permissions.auto_approve,
@@ -449,7 +456,7 @@ mod tests {
         file.profiles
             .insert("p".into(), crate::config::Table::default());
         let settings = crate::config::resolve(&flags, &NoEnv, &file).expect("settings");
-        let options = args.run_options(&settings);
+        let options = args.run_options(&settings, &ConfigFile::default());
         assert!(options.allow_edits && options.allow_exec && options.auto_approve);
         assert!(options.unsandboxed);
         assert_eq!(options.max_steps, Some(7));

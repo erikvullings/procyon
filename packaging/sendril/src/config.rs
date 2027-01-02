@@ -318,6 +318,55 @@ impl Table {
     }
 }
 
+/// Where a key is: a variable or a file.
+type KeySource<'a> = (&'a Option<String>, &'a Option<PathBuf>);
+
+const NO_KEY: KeySource<'static> = (&None, &None);
+
+fn has_key((variable, file): KeySource<'_>) -> bool {
+    variable.is_some() || file.is_some()
+}
+
+impl Table {
+    fn key(&self) -> KeySource<'_> {
+        (&self.api_key_env, &self.api_key_file)
+    }
+
+    /// Whether what the table says of its server holds for the one at `base_url`: it is that
+    /// server, or the table names none.
+    fn describes(&self, base_url: &str) -> bool {
+        self.base_url
+            .as_deref()
+            .is_none_or(|own| root(own) == root(base_url))
+    }
+}
+
+impl ConfigFile {
+    /// Every variable and every file the config names that holds a key, in use or not: commands
+    /// get none of them.
+    pub fn keys(&self) -> (Vec<String>, Vec<PathBuf>) {
+        let tables = std::iter::once(&self.defaults).chain(self.profiles.values());
+        let sources: Vec<KeySource<'_>> = tables
+            .map(Table::key)
+            .chain(
+                self.endpoints
+                    .iter()
+                    .map(|endpoint| (&endpoint.api_key_env, &endpoint.api_key_file)),
+            )
+            .collect();
+        (
+            sources
+                .iter()
+                .filter_map(|(variable, _)| (*variable).clone())
+                .collect(),
+            sources
+                .iter()
+                .filter_map(|(_, file)| (*file).clone())
+                .collect(),
+        )
+    }
+}
+
 impl Endpoint {
     /// Its base URL as a profile gives it: ending in `/v1`.
     pub fn url(&self) -> String {
@@ -434,6 +483,8 @@ pub struct Settings {
     pub api_key_env: Option<String>,
     /// A file that holds the key, in place of a variable: absolute, or starting with `~/`.
     pub api_key_file: Option<PathBuf>,
+    /// The file has a key, but for another server than the one the flags or the environment name.
+    pub key_withheld: bool,
     /// The endpoint's wire protocol.
     pub protocol: WireProtocol,
     /// The team of this run.
@@ -703,11 +754,24 @@ pub fn resolve(
             needs: "--allow-edits or --allow-exec",
         });
     }
+    // A key and a protocol belong to a server: what a table says of its own server does not hold
+    // for a URL that came from elsewhere.
+    let profile_server = profile.describes(&base_url)
+        // A profile without a URL is for the server of the top-level keys.
+        && (profile.base_url.is_some() || defaults.describes(&base_url));
+    let default_server = defaults.describes(&base_url)
+        // An entry of `[[endpoints]]` says all there is to say, also that no key is needed.
+        && !(profile_server && profile.endpoint.is_some());
+    let endpoint = file
+        .endpoints
+        .iter()
+        .find(|endpoint| root(&endpoint.base_url) == root(&base_url));
     let protocol = first([
         flags.protocol,
         env_protocol(env)?,
-        profile.protocol,
-        defaults.protocol,
+        profile.protocol.filter(|_| profile_server),
+        defaults.protocol.filter(|_| default_server),
+        endpoint.map(Endpoint::spoken),
     ])
     .map(Protocol::wire)
     .or_else(|| WireProtocol::detect(&base_url))
@@ -719,15 +783,30 @@ pub fn resolve(
         WireProtocol::AnthropicMessages | WireProtocol::Gemini | WireProtocol::OpenAiResponses
     );
     // A flag or the environment names a variable and wins; else the profile's way to the key,
-    // variable or file, comes before the defaults'.
-    let (api_key_env, api_key_file) =
-        match first([flags.api_key_env.clone(), env.get(vars::API_KEY_ENV)]) {
-            Some(named) => (Some(named), None),
-            None if profile.api_key_env.is_some() || profile.api_key_file.is_some() => {
-                (profile.api_key_env.clone(), profile.api_key_file.clone())
-            }
-            None => (defaults.api_key_env.clone(), defaults.api_key_file.clone()),
-        };
+    // variable or file, comes before the defaults', and both only for their own server.
+    let named = first([flags.api_key_env.clone(), env.get(vars::API_KEY_ENV)]);
+    let moved = first([flags.base_url.clone(), env.get(vars::BASE_URL)]).is_some();
+    let (api_key_env, api_key_file) = match &named {
+        Some(named) => (Some(named.clone()), None),
+        None => [
+            (profile_server, profile.key()),
+            (default_server, defaults.key()),
+            (
+                true,
+                endpoint.map_or(NO_KEY, |endpoint| {
+                    (&endpoint.api_key_env, &endpoint.api_key_file)
+                }),
+            ),
+        ]
+        .into_iter()
+        .find(|(holds, key)| *holds && has_key(*key))
+        .map(|(_, (env, file))| (env.clone(), file.clone()))
+        .unwrap_or_default(),
+    };
+    let key_withheld = moved
+        && api_key_env.is_none()
+        && api_key_file.is_none()
+        && (has_key(profile.key()) || has_key(defaults.key()));
     Ok(Settings {
         vision: first([asked.vision, profile.vision, defaults.vision]).unwrap_or(false),
         skill_list: profile.skill_list.or(defaults.skill_list),
@@ -753,6 +832,7 @@ pub fn resolve(
         model,
         api_key_env,
         api_key_file,
+        key_withheld,
         native_tools: first([
             flags.native_tools,
             env_bool(env)?,
@@ -1205,5 +1285,79 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    const TWO_SERVERS: &str = "\
+        endpoint = \"hosted\"\nmodel = \"m\"\ndefault_profile = \"mine\"\n\
+        [profiles.mine]\nbase_url = \"https://own.example/v1\"\napi_key_env = \"OWN\"\n\
+        protocol = \"responses\"\n\
+        [profiles.local]\nendpoint = \"here\"\n\
+        [profiles.keyed]\napi_key_env = \"KEYED\"\n\
+        [profiles.bare]\nbase_url = \"http://127.0.0.1:9/v1\"\n\
+        [[endpoints]]\nname = \"hosted\"\nbase_url = \"https://hosted.example\"\n\
+        api_key_file = \"/keys/hosted\"\n\
+        [[endpoints]]\nname = \"here\"\nbase_url = \"http://127.0.0.1:8\"\n";
+
+    #[test]
+    fn a_key_goes_only_to_the_server_it_belongs_to() {
+        let file = ConfigFile::parse(TWO_SERVERS, Path::new("c.toml")).expect("config");
+        let resolved = |profile: Option<&str>, url: Option<&str>| {
+            let flags = ModelFlags {
+                profile: profile.map(str::to_owned),
+                base_url: url.map(str::to_owned),
+                ..ModelFlags::default()
+            };
+            resolve(&flags, &MapEnv::default(), &file).expect("settings")
+        };
+        let own = resolved(None, None);
+        assert_eq!(own.api_key_env.as_deref(), Some("OWN"));
+        assert_eq!(own.protocol, WireProtocol::OpenAiResponses);
+        // The same server written otherwise.
+        let same = resolved(None, Some("https://own.example/"));
+        assert_eq!(same.api_key_env.as_deref(), Some("OWN"));
+
+        // Another server gets neither the profile's key nor the default one.
+        let other = resolved(None, Some("https://other.example/v1"));
+        assert_eq!((&other.api_key_env, &other.api_key_file), (&None, &None));
+        assert_eq!(other.protocol, WireProtocol::OpenAiChat);
+        assert!(other.key_withheld && !own.key_withheld);
+        // Nor the key of a profile that leaves the URL to the top-level keys.
+        let moved = resolved(Some("keyed"), Some("https://other.example/v1"));
+        assert_eq!(moved.api_key_env, None);
+        assert!(moved.key_withheld);
+        let at_home = resolved(Some("keyed"), None);
+        assert_eq!(at_home.api_key_env.as_deref(), Some("KEYED"));
+        for profile in ["local", "bare"] {
+            let settings = resolved(Some(profile), None);
+            assert_eq!(settings.api_key_file, None, "{profile}");
+            assert!(!settings.key_withheld, "{profile}");
+        }
+        // One the file knows gets its own.
+        let hosted = resolved(None, Some("https://hosted.example/v1"));
+        assert_eq!(hosted.api_key_file, Some("/keys/hosted".into()));
+        assert_eq!(hosted.api_key_env, None);
+    }
+
+    #[test]
+    fn a_default_key_without_a_server_is_for_profiles_that_give_a_url() {
+        let file = ConfigFile::parse(
+            "api_key_env = \"ANY\"\n[profiles.p]\nbase_url = \"https://a.example\"\nmodel = \"m\"\n",
+            Path::new("c.toml"),
+        )
+        .expect("config");
+        let flags = ModelFlags {
+            profile: Some("p".into()),
+            ..ModelFlags::default()
+        };
+        let settings = resolve(&flags, &MapEnv::default(), &file).expect("settings");
+        assert_eq!(settings.api_key_env.as_deref(), Some("ANY"));
+    }
+
+    #[test]
+    fn every_key_of_the_file_is_known_in_use_or_not() {
+        let file = ConfigFile::parse(TWO_SERVERS, Path::new("c.toml")).expect("config");
+        let (variables, files) = file.keys();
+        assert_eq!(variables, ["KEYED", "OWN"]);
+        assert!(files.contains(&PathBuf::from("/keys/hosted")));
     }
 }

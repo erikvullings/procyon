@@ -1286,6 +1286,22 @@ async fn a_footprint_outside_the_sandbox_is_refused_without_running() {
 }
 
 #[tokio::test]
+async fn nothing_is_written_in_the_folder_of_git() {
+    let calls = format!(
+        "{}\n{}",
+        call("save", "sub/../.git/hooks/pre-commit"),
+        call("save", ".gitignore")
+    );
+    let (_, host, trace) = footprint_turn(&calls).await;
+    let results = host.results();
+    assert!(results[0].contains("belongs to git"), "{results:?}");
+    assert_eq!(
+        trace.log(),
+        ["start save .gitignore", "end save .gitignore"]
+    );
+}
+
+#[tokio::test]
 async fn file_changes_reach_the_host_but_not_the_model() {
     let (run, host, _) = footprint_turn(&call("save", "a.md")).await;
     let changes: Vec<&FileChange> = run

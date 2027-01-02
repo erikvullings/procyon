@@ -58,3 +58,10 @@ shell, where every program started from it can read them.
   `~tok/s` at the right of the note line, a summary after each turn; `timing = false` turns both off.
   Tools time is what a job or turn took outside the model, so it includes approval questions. Checked
   in a pseudo-terminal with a fake model; a real team run not tried.
+- 2027-01-02 claude: security fixes from the 0543/0559 review: approval questions name sandbox escape,
+  network and background and cannot be drawn over or answered by typing ahead; a key goes only to its
+  own server and every key of the config is kept from commands; paths are checked again after the
+  answer; `.git` configuration and hooks, the terminal and other programs' sockets are out of reach of
+  sandboxed commands; MCP redirects stay on one origin. Linux rules not run locally (CI job
+  `standalone-agent`); Windows has no git or socket rules. Open from the review: timeouts and
+  stopping, config refresh, lost context, lost edits, smaller items.

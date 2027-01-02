@@ -7,5 +7,7 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
 ## Unreleased
 
 - Renamed from `fm-mcp` to `sendril-mcp` (the project name is sendril; the folder stays `crates/fm-mcp`). Rust paths change from `fm_mcp::` to `sendril_mcp::`. Version starts at `0.1.0`.
+- Security: HTTP redirects are followed only on the server's own origin, so configured headers such as
+  an API key never reach another one.
 - First changelog. See `docs/agent-harness/` in the repository for what the crate does.
 - MCP protocol versions 2024-11-05 to 2026-07-28: stateless requests, `server/discover`, `subscriptions/listen`, cache scope, multi-round-trip input requests and the tasks extension (tasks 0470, 0473).

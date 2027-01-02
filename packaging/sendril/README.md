@@ -356,6 +356,11 @@ endpoint = "spark-1"
 model = "qwen3-coder"
 ```
 
+**A key goes only to its own server.** With `--base-url` or `SENDRIL_BASE_URL`, or in a profile with
+a URL or `endpoint` of its own, the key of another server in the file is not sent: give the profile
+its key, or name a variable with `--api-key-env`. An `[[endpoints]]` entry with that URL supplies its
+key, and a top-level key without a top-level URL holds for every profile with a plain `base_url`.
+
 Flags win over the environment (`SENDRIL_BASE_URL`, `SENDRIL_MODEL`, `SENDRIL_API_KEY_ENV`,
 `SENDRIL_PROTOCOL`, `SENDRIL_NATIVE_TOOLS`,
 `SENDRIL_CONTEXT_WINDOW`, `SENDRIL_SEARCH_URL`), which wins over the chosen
@@ -395,8 +400,13 @@ wall. The sandbox and the secret names are the walls.
   (macOS, `sandbox-exec`), bubblewrap (Linux, `bwrap` must be installed) or in an AppContainer
   (Windows, see below): it can write only in the
   workspace and the temp folder, cannot read credential folders (`~/.ssh`, `~/.aws`, `~/.config/gh`, ...)
-  and has no network. A command may ask for the network or to leave the sandbox; you are asked (the
-  question says so), and under `--auto-approve` such a command is refused. The permission policy, your
+  and has no network. It cannot change the `.git/config` and hooks of a workspace that is a
+  repository, which would run programs outside the sandbox at your next `git` command (macOS and
+  Linux; a repository in a subfolder is not covered), nor reach your terminal. With the network it
+  still cannot give orders to your other programs over their sockets, such as Docker or tmux (on
+  Linux: the known ones). A command may ask for the network or to leave the sandbox; you are asked (the
+  question says so), and under `--auto-approve` such a command is refused. What a finished command
+  left running is ended, except on Windows; a server belongs in a background command. The permission policy, your
   answer to each question and the harness's command classifier (which refuses `sudo`, deleting your home
   folder, piping a download into a shell, ... even under `--auto-approve`) still apply on top. Where there is no
   sandbox (Linux without `bwrap`) `--allow-exec` refuses to start. `--unsandboxed` runs
@@ -408,7 +418,8 @@ wall. The sandbox and the secret names are the walls.
   macOS, of the temp folder), and those at the top of the home folder and the folders above the
   workspace. On Linux only files that exist when the command starts are hidden, at most 500 of them,
   and not below `.git`, `node_modules` or `target`. Commands are not given the `--api-key-env`
-  variable, and its value is taken out of what they print; on macOS a command that goes looking can
+  variable or any other key variable the config names, and the values are taken out of what they
+  print; on macOS a command that goes looking can
   still read it from the memory of `sendril`, so treat a command you allow as able to know the key. Under `--unsandboxed` and on Windows only a line that names an existing
   secret file is refused, which stops accidents and no more. A secret that was ever committed can
   still be read from git. `--allow-secrets` (or `allow_secrets = true`) turns this off, for
@@ -421,7 +432,10 @@ wall. The sandbox and the secret names are the walls.
 - **Questions go to you.** On a terminal each change (as a unified diff) and each command is asked on
   stderr and answered on stdin (`y`, `n`, `a` = all further file changes). Without a terminal and without
   `--auto-approve` every question is declined, so a run never waits for nobody.
-- **The file tools stay in the workspace.** Absolute paths, `..` and symbolic links that lead out are
+  Control characters in what a model writes are shown as codes, so it cannot draw over a question, and
+  what you typed before a question appeared does not answer it.
+- **The file tools stay in the workspace.** They never write in `.git`, and check again after your
+  answer that a path still leads where it did. Absolute paths, `..` and symbolic links that lead out are
   refused; secret-looking names (`.env`, `*.pem`, `id_rsa`, `.git-credentials`, ...) and credential
   folders (`.ssh`, `.aws`, ...) are never listed, read, searched or written. Output is redacted for
   things that look like keys. The sandbox, not these checks, limits what a command you allowed can do.

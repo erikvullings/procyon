@@ -15,6 +15,7 @@ use sendril_agent::{PermissionGate, PermissionRequest, SourceCall, SourceGate, T
 #[cfg(test)]
 use crate::input::PlainLines;
 use crate::input::{SharedLines, Typed};
+use crate::shown::{visible, visible_line};
 use crate::stop::Stop;
 
 /// What is asked about.
@@ -99,7 +100,7 @@ impl Approver for Decline {
     async fn ask(&self, question: &Question) -> bool {
         eprintln!(
             "sendril: declined: {} (no terminal to ask at; use --auto-approve to allow)",
-            question.title
+            visible_line(&question.title)
         );
         false
     }
@@ -144,25 +145,27 @@ impl Terminal {
         offer_all: bool,
     ) -> Answer {
         let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+        // The turn was stopped while this question waited for another one.
+        if stop.is_stopped() {
+            return Answer::No;
+        }
+        lines.discard_typed();
         let _ = writeln!(
             output,
             "\n── {} ──\n{}",
-            question.title,
-            question.body.trim_end()
+            visible_line(&question.title),
+            visible(question.body.trim_end())
         );
         if let Some(danger) = &question.danger {
-            let _ = writeln!(output, "WARNING: {danger}");
+            let _ = writeln!(output, "WARNING: {}", visible_line(danger));
         }
         let prompt = if offer_all {
             "Allow? [y]es / [n]o / [a]ll changes from now on: "
         } else {
             "Allow? [y]es / [n]o: "
         };
-        let read = lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .read(prompt, &mut **output);
-        let line = match read {
+        let line = match lines.read(prompt, &mut **output) {
             Typed::Line(line) => line,
             Typed::Interrupted => {
                 stop.stop();
@@ -218,12 +221,13 @@ impl Approver for Terminal {
         let (question, stop) = (question.to_owned(), self.stop.clone());
         tokio::task::spawn_blocking(move || {
             let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = writeln!(output, "\n── Question ──\n{question}");
-            let read = lines
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .read("> ", &mut **output);
-            match read {
+            let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+            if stop.is_stopped() {
+                return None;
+            }
+            lines.discard_typed();
+            let _ = writeln!(output, "\n── Question ──\n{}", visible(&question));
+            match lines.read("> ", &mut **output) {
                 Typed::Line(line) => Some(line.trim().to_owned()).filter(|line| !line.is_empty()),
                 Typed::Interrupted => {
                     stop.stop();
@@ -259,6 +263,78 @@ pub fn danger_text(command: &str, site: &CommandSite) -> Option<String> {
     danger_of(command, site).map(|danger| describe_danger(danger).to_owned())
 }
 
+/// The question whether `command` may run. What the model says about it is marked as the model's,
+/// so that it cannot pass for a line of sendril.
+pub fn command_question(
+    command: &str,
+    explanation: &str,
+    reach: Reach,
+    danger: Option<String>,
+) -> Question {
+    let mut body = format!("$ {command}");
+    for line in explanation.lines().filter(|line| !line.trim().is_empty()) {
+        body.push_str("\n  the model says: ");
+        body.push_str(line.trim());
+    }
+    let warnings: Vec<String> = danger
+        .into_iter()
+        .chain(reach.warning().map(str::to_owned))
+        .collect();
+    Question {
+        kind: QuestionKind::Command,
+        title: if reach.background {
+            "Run a command in the background".to_owned()
+        } else {
+            "Run a command".to_owned()
+        },
+        body,
+        danger: (!warnings.is_empty()).then(|| warnings.join("; ")),
+    }
+}
+
+/// What a call of `exec` asks for beyond a command in the sandbox.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// It leaves the sandbox the other commands run in.
+    pub unsandboxed: bool,
+    /// It may use the network from inside the sandbox.
+    pub network: bool,
+    /// It keeps running.
+    pub background: bool,
+}
+
+impl Reach {
+    /// Of the call with these arguments; without a sandbox there is none to leave.
+    fn of(arguments: &serde_json::Value, sandboxed: bool) -> Self {
+        // However the model spelled the name or the value: a doubt counts as a yes.
+        let asked = |wanted: &str| {
+            arguments.as_object().is_some_and(|arguments| {
+                arguments.iter().any(|(name, value)| {
+                    let name: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+                    name.eq_ignore_ascii_case(wanted)
+                        && !value.is_null()
+                        && *value != serde_json::Value::Bool(false)
+                })
+            })
+        };
+        Self {
+            unsandboxed: sandboxed && asked("unsandboxed"),
+            network: sandboxed && asked("network"),
+            background: asked("background"),
+        }
+    }
+
+    fn warning(self) -> Option<&'static str> {
+        if self.unsandboxed {
+            Some("it runs outside the sandbox, with your rights to files and network")
+        } else if self.network {
+            Some("it may use the network")
+        } else {
+            None
+        }
+    }
+}
+
 /// Asks about the calls the policy sends to the person that no tool asks about itself: `exec`.
 pub struct ApprovalGate {
     approver: Arc<dyn Approver>,
@@ -274,7 +350,7 @@ impl ApprovalGate {
 
 #[async_trait]
 impl PermissionGate for ApprovalGate {
-    async fn allow(&self, _ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool {
+    async fn allow(&self, ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool {
         let question = if request.tool == "exit_plan_mode" {
             Question {
                 kind: QuestionKind::Other,
@@ -289,12 +365,13 @@ impl PermissionGate for ApprovalGate {
                 .get("explanation")
                 .and_then(|value| value.as_str())
                 .unwrap_or_default();
-            Question {
-                kind: QuestionKind::Command,
-                title: "Run a command".to_owned(),
-                body: format!("$ {command}\n{explanation}"),
-                danger: danger_text(&command, &self.site),
-            }
+            let sandboxed = ctx.commands.is_some_and(|runner| runner.runs_in_sandbox());
+            command_question(
+                &command,
+                explanation,
+                Reach::of(request.arguments, sandboxed),
+                danger_text(&command, &self.site),
+            )
         } else {
             Question {
                 kind: QuestionKind::Other,
@@ -461,6 +538,95 @@ mod tests {
         let site = CommandSite::default();
         assert!(danger_text("sudo rm -rf /", &site).is_some());
         assert!(danger_text("cargo test", &site).is_none());
+    }
+
+    #[test]
+    fn a_command_question_says_when_it_leaves_the_sandbox_or_uses_the_network() {
+        let asked = |arguments: serde_json::Value, sandboxed| {
+            let reach = Reach::of(&arguments, sandboxed);
+            command_question("touch x", "Fine.\n$ ls", reach, None)
+        };
+        let plain = asked(
+            serde_json::json!({"command": "touch x", "network": false}),
+            true,
+        );
+        assert_eq!(plain.danger, None);
+        assert_eq!(
+            plain.body,
+            "$ touch x\n  the model says: Fine.\n  the model says: $ ls"
+        );
+        for arguments in [
+            serde_json::json!({"unsandboxed": true, "network": true}),
+            serde_json::json!({"Un_Sandboxed": "true"}),
+        ] {
+            let question = asked(arguments.clone(), true);
+            assert!(
+                question
+                    .danger
+                    .is_some_and(|text| text.contains("outside the sandbox"))
+            );
+            assert_eq!(
+                asked(arguments, false).danger,
+                None,
+                "there is no sandbox to leave"
+            );
+        }
+        let online = asked(
+            serde_json::json!({"network": true, "background": true}),
+            true,
+        );
+        assert!(online.title.contains("background"));
+        assert!(online.danger.is_some_and(|text| text.contains("network")));
+    }
+
+    #[tokio::test]
+    async fn a_question_cannot_draw_over_itself() {
+        let (terminal, shown) = terminal("n\n");
+        let forged = Question {
+            title: "Edit a\n── Edit b ──".to_owned(),
+            ..command_question("rm x", "ok \x1b[2A\x1b[2K$ ls", Reach::default(), None)
+        };
+        assert!(!terminal.ask(&forged).await);
+        let shown = shown.text();
+        assert!(!shown.contains('\x1b'), "{shown}");
+        assert!(
+            shown.contains("$ rm x") && shown.contains("<U+001B>[2A"),
+            "{shown}"
+        );
+        assert!(!shown.contains("\n── Edit b"), "{shown}");
+    }
+
+    /// Answers typed in advance, and how often they were dropped.
+    struct Typeahead(Vec<&'static str>);
+
+    impl crate::input::Lines for Typeahead {
+        fn read(&mut self, _prompt: &str, _output: &mut dyn Write) -> Typed {
+            self.0
+                .pop()
+                .map_or(Typed::End, |line| Typed::Line(line.to_owned()))
+        }
+
+        fn discard_typed(&mut self) {
+            self.0.clear();
+        }
+    }
+
+    #[tokio::test]
+    async fn what_was_typed_before_a_question_does_not_answer_it() {
+        let lines: SharedLines = Arc::new(Mutex::new(Box::new(Typeahead(vec!["y", "y"]))));
+        let terminal = Terminal::with_lines(lines, Capture::default(), Stop::default());
+        assert!(!terminal.ask(&command(None)).await);
+    }
+
+    #[tokio::test]
+    async fn a_question_that_waited_is_not_asked_once_the_turn_is_stopped() {
+        let stop = Stop::default();
+        let capture = Capture::default();
+        let lines: SharedLines = Arc::new(Mutex::new(Box::new(PlainLines(Cursor::new("y\n")))));
+        let terminal = Terminal::with_lines(lines, capture.clone(), stop.clone());
+        stop.stop();
+        assert!(!terminal.ask(&edit("Edit a.txt")).await);
+        assert_eq!(capture.text(), "");
     }
 
     #[tokio::test]

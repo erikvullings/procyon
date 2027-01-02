@@ -30,7 +30,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::{Child, Command};
 use tokio::task::JoinHandle;
 
-use crate::approval::{Approver, Question, QuestionKind, danger_text};
+use crate::approval::{Approver, Question, Reach, command_question, danger_text};
 use crate::workspace::Workspace;
 
 /// Most folders above the workspace looked into for secret files.
@@ -217,9 +217,12 @@ impl Sandbox {
 struct Tree(Option<u32>);
 
 impl Tree {
-    /// The command finished by itself.
-    fn leave(mut self) {
-        self.0 = None;
+    /// The command finished by itself. What it left running would go on unseen, so that ends
+    /// too; on Windows there is no telling what it was once the command is gone.
+    fn leader_ended(mut self) {
+        if cfg!(windows) {
+            self.0 = None;
+        }
     }
 }
 
@@ -334,16 +337,15 @@ impl LocalCommands {
         if self.approver.automatic() || !covered(Permission::Allow) || covered(Permission::Ask) {
             return None;
         }
-        let danger = danger_text(&request.command, &self.site).or_else(|| {
-            (self.sandbox.is_some() && (request.unsandboxed || request.network))
-                .then(|| "it leaves the sandbox or uses the network".to_owned())
-        })?;
-        Some(Question {
-            kind: QuestionKind::Command,
-            title: "Run a command".to_owned(),
-            body: format!("$ {}", request.command),
-            danger: Some(danger),
-        })
+        let sandboxed = self.sandbox.is_some();
+        let reach = Reach {
+            unsandboxed: sandboxed && request.unsandboxed,
+            network: sandboxed && request.network,
+            background: request.background,
+        };
+        let danger = danger_text(&request.command, &self.site);
+        let question = command_question(&request.command, &request.explanation, reach, danger);
+        question.danger.is_some().then_some(question)
     }
 
     /// The existing secret file `line` names, when nothing else would keep the command from it.
@@ -567,7 +569,7 @@ impl CommandRunner for LocalCommands {
         let timed_out = finished.is_err();
         let (status, out, err) = match finished {
             Ok((status, out, err)) => {
-                tree.leave();
+                tree.leader_ended();
                 (Ok(status), out, err)
             }
             Err(elapsed) => {
@@ -826,6 +828,17 @@ mod tests {
             "{}",
             output.text
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn what_a_finished_command_left_running_ends_too() {
+        let (folder, commands) = runner(Arc::new(Decline));
+        let line = "(sleep 1; touch late) >/dev/null 2>&1 & echo started";
+        let output = run(&commands, request(line)).await;
+        assert!(output.text.contains("started"), "{}", output.text);
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(!folder.path().join("late").exists());
     }
 
     #[cfg(unix)]

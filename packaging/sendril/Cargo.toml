@@ -22,7 +22,7 @@ path = "src/main.rs"
 [dependencies]
 # Only the published harness crates; the paths serve development inside the Procyon repository and
 # are dropped on publishing (`cargo publish` uses the versions).
-sendril-agent = { version = "0.1.5", path = "../../crates/fm-agent", features = ["pdf"] }
+sendril-agent = { version = "0.1.6", path = "../../crates/fm-agent", features = ["pdf"] }
 sendril-llm = { version = "0.1.3", path = "../../crates/fm-llm" }
 sendril-mcp = { version = "0.1", path = "../../crates/fm-mcp" }
 async-trait = "0.1"
@@ -63,4 +63,4 @@ todo = "warn"
 unwrap_used = "warn"
 
 [target."cfg(unix)".dependencies]
-rustix = { version = "1", features = ["event", "stdio", "termios"] }
+rustix = { version = "1", features = ["event", "fs", "stdio", "termios"] }

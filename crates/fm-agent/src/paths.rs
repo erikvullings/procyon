@@ -76,9 +76,43 @@ pub fn is_credential_folder(name: &str) -> bool {
     )
 }
 
+/// Whether `path` is git's own folder or lies in it. Its configuration and hooks name programs
+/// that git runs for the person, so no tool writes there; git's commands do.
+pub fn is_git_internal(path: &str) -> bool {
+    path.split(['/', '\\']).any(|part| {
+        // Windows drops trailing dots and spaces, and knows the folder by a short name too.
+        let name = part.trim_end_matches([' ', '.']);
+        name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case("git~1")
+    })
+}
+
+/// What the model is told when it wants to write to `path`, where [`is_git_internal`] holds.
+pub fn git_internal_refusal(path: &str) -> String {
+    format!(
+        "{path} belongs to git, which runs programs named there. File tools do not change it; use \
+         git commands."
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folder_of_git_is_told_from_names_that_look_like_it() {
+        for path in [
+            ".git",
+            "a/.git/hooks/pre-commit",
+            ".GIT\\config",
+            ".git./x",
+            "git~1/config",
+        ] {
+            assert!(is_git_internal(path), "{path}");
+        }
+        for path in [".gitignore", ".github/workflows/ci.yml", "git/x", "a.git/x"] {
+            assert!(!is_git_internal(path), "{path}");
+        }
+    }
 
     #[test]
     fn env_files_are_secret_except_the_example_that_is_shared() {
