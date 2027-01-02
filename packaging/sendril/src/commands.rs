@@ -47,6 +47,9 @@ const BACKGROUND_SETTLE: Duration = Duration::from_millis(400);
 /// it left behind may hold the pipes.
 const PIPE_GRACE: Duration = Duration::from_millis(500);
 
+/// The same for a command that is waited for, whose output is not read again later.
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+
 /// What a background process printed and the model has not read: the end of it, up to
 /// [`MAX_BACKGROUND_BYTES`].
 #[derive(Default)]
@@ -95,16 +98,8 @@ impl Background {
             Ok(Some(status)) => describe_status(status),
             Err(error) => format!("Could not read how it ended: {error}."),
         };
-        let pumps = &mut self.pumps;
         // Output that comes later still is there for `process_output`.
-        let _ = tokio::time::timeout(PIPE_GRACE, async {
-            while let Some(pump) = pumps.last_mut() {
-                // A reader that failed has nothing more to give.
-                let _ = pump.await;
-                pumps.pop();
-            }
-        })
-        .await;
+        drained(&mut self.pumps, PIPE_GRACE).await;
         Some(status)
     }
 
@@ -430,23 +425,22 @@ fn whole_line(command: &mut std::process::Command, line: &str) {
     command.arg("/C").arg(line);
 }
 
-/// Reads a stream to its end, keeping its last [`MAX_OUTPUT_BYTES`]; returns the text and whether
-/// the start was dropped.
-async fn collect(mut stream: impl AsyncRead + Unpin) -> (String, bool) {
-    let mut kept: Vec<u8> = Vec::new();
-    let mut dropped = false;
-    let mut chunk = [0u8; 8192];
-    while let Ok(read) = stream.read(&mut chunk).await {
-        if read == 0 {
-            break;
+/// Waits for the readers of a process that ended, as long as `grace`: something it left behind may
+/// hold its output open. What they read stays with them.
+async fn drained(readers: &mut Vec<JoinHandle<()>>, grace: Duration) {
+    let _ = tokio::time::timeout(grace, async {
+        while let Some(reader) = readers.last_mut() {
+            // A reader that failed has nothing more to give.
+            let _ = reader.await;
+            readers.pop();
         }
-        kept.extend_from_slice(&chunk[..read]);
-        if kept.len() > MAX_OUTPUT_BYTES * 2 {
-            kept.drain(..kept.len() - MAX_OUTPUT_BYTES);
-            dropped = true;
-        }
-    }
-    let text = String::from_utf8_lossy(&kept).into_owned();
+    })
+    .await;
+}
+
+/// The newest [`MAX_OUTPUT_BYTES`] of what was read, and whether the start was dropped.
+fn newest(output: &Mutex<Unread>) -> (String, bool) {
+    let (text, dropped) = output.lock().unwrap_or_else(PoisonError::into_inner).take();
     if text.len() > MAX_OUTPUT_BYTES {
         return (newest_bytes(&text, MAX_OUTPUT_BYTES).to_owned(), true);
     }
@@ -558,27 +552,25 @@ impl CommandRunner for LocalCommands {
                 .await;
         }
         let tree = Tree(child.id());
-        let (mut out, mut err) = (tokio::spawn(collect(stdout)), tokio::spawn(collect(stderr)));
+        let (out, err) = (Arc::default(), Arc::default());
+        let mut readers = vec![
+            pump(stdout, Arc::clone(&out)),
+            pump(stderr, Arc::clone(&err)),
+        ];
         let limit = Duration::from_secs(u64::from(request.timeout_secs));
-        // The limit covers the output too: something the command left behind holds the pipes.
-        let finished = tokio::time::timeout(limit, async {
-            let status = child.wait().await;
-            (status, (&mut out).await, (&mut err).await)
-        })
-        .await;
-        let timed_out = finished.is_err();
-        let (status, out, err) = match finished {
-            Ok((status, out, err)) => {
-                tree.leader_ended();
-                (Ok(status), out, err)
-            }
-            Err(elapsed) => {
-                drop(tree);
-                let _ = child.kill().await;
-                (Err(elapsed), out.await, err.await)
-            }
-        };
-        let (out, err) = (out.unwrap_or_default(), err.unwrap_or_default());
+        let status = tokio::time::timeout(limit, child.wait()).await;
+        let timed_out = status.is_err();
+        if timed_out {
+            drop(tree);
+            let _ = child.kill().await;
+        } else {
+            tree.leader_ended();
+        }
+        drained(&mut readers, OUTPUT_GRACE).await;
+        for reader in readers {
+            reader.abort();
+        }
+        let (out, err) = (newest(&out), newest(&err));
         let header = match status {
             Err(_) => format!("Timed out after {} s and was killed.", request.timeout_secs),
             Ok(Ok(status)) => describe_status(status),
@@ -828,6 +820,26 @@ mod tests {
             "{}",
             output.text
         );
+    }
+
+    /// A daemon leaves the process group, so it cannot be ended; it also cannot be waited for.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_daemon_that_holds_the_output_open_does_not_hold_up_the_command() {
+        let (_folder, runner) = runner(Arc::new(Decline));
+        let daemon = "perl -MPOSIX -e 'POSIX::setsid(); sleep 12'";
+        let started = std::time::Instant::now();
+        let output = run(&runner, request(&format!("echo up; {daemon} &"))).await;
+        assert!(output.text.starts_with("Exit status 0."), "{}", output.text);
+        assert!(output.text.contains("up"), "{}", output.text);
+        let limited = ExecRequest {
+            timeout_secs: 1,
+            ..request(&format!("echo on; {daemon} & sleep 12"))
+        };
+        let output = run(&runner, limited).await;
+        assert!(output.text.starts_with("Timed out"), "{}", output.text);
+        assert!(output.text.contains("on"), "{}", output.text);
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[cfg(unix)]

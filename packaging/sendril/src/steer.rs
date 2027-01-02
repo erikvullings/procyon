@@ -43,6 +43,8 @@ struct State {
     notes: Vec<String>,
     /// How many of them the lead has.
     read: usize,
+    /// How many of them members have been given.
+    given: usize,
     /// Commands typed meanwhile, for the prompt.
     commands: Vec<String>,
     calls: BTreeMap<u64, Call>,
@@ -201,9 +203,20 @@ impl Live {
         self.state().notes.len()
     }
 
-    /// The notes from number `from` on.
+    /// The notes from number `from` on, for a member.
     pub fn since(&self, from: usize) -> Vec<String> {
-        self.state().notes.get(from..).unwrap_or_default().to_vec()
+        let mut state = self.state();
+        state.given = state.notes.len();
+        state.notes.get(from..).unwrap_or_default().to_vec()
+    }
+
+    /// The notes members were given and the lead was not, which count as read from now on: the
+    /// turn was theirs.
+    pub fn taken_by_members(&self) -> Vec<String> {
+        let mut state = self.state();
+        let (read, given) = (state.read, state.given.max(state.read));
+        state.read = given;
+        state.notes[read..given].to_vec()
     }
 
     /// What no turn took: the next command, else the notes the lead never got.
@@ -365,7 +378,7 @@ pub fn with_notes(
     let mut all = messages.to_vec();
     for (inserted, (at, note)) in heard.iter().enumerate() {
         let place = (at + inserted).min(all.len());
-        all.insert(place, Message::User(said(note)));
+        all.insert(place, Message::Note(said(note)));
     }
     all
 }
@@ -497,6 +510,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_note_a_member_took_starts_no_turn_of_the_lead() {
+        let live = Live::default();
+        live.typed("use tabs");
+        assert_eq!(live.since(0), ["use tabs"]);
+        live.typed("too late");
+        assert_eq!(live.taken_by_members(), ["use tabs"]);
+        assert_eq!(live.left_over().as_deref(), Some("too late"));
+    }
+
+    #[test]
     fn a_note_reaches_the_lead_once_and_a_command_waits_for_the_prompt() {
         let live = Live::default();
         assert!(!live.typed("   "));
@@ -580,11 +603,11 @@ mod tests {
         let first = with_notes(&messages, &mut heard, vec!["n".into()]);
         assert_eq!(
             first,
-            [Message::User("job".into()), Message::User(said("n"))]
+            [Message::User("job".into()), Message::Note(said("n"))]
         );
         messages.push(Message::Note("later".into()));
         let next = with_notes(&messages, &mut heard, Vec::new());
-        assert_eq!(next[1], Message::User(said("n")));
+        assert_eq!(next[1], Message::Note(said("n")));
         assert_eq!(next[2], Message::Note("later".into()));
     }
 }

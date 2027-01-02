@@ -111,28 +111,69 @@ pub struct Files<'a> {
     pub atif: Option<&'a Path>,
 }
 
-/// Writes the trajectory files the flags ask for.
-pub fn write_files(outcome: &RunOutcome, files: &Files<'_>) -> Result<(), CliError> {
-    let write = |path: &Path, text: String| {
-        std::fs::write(path, text).map_err(|source| CliError::Output {
-            path: path.to_path_buf(),
-            source,
-        })
-    };
-    if let Some(path) = files.trajectory {
-        write(path, outcome.trajectory.to_jsonl())?;
-    }
-    if let Some(path) = files.atif {
-        let document = serde_json::to_string_pretty(&outcome.trajectory.to_atif())
-            .unwrap_or_else(|_| "{}".to_owned());
-        write(path, document)?;
+fn unwritable(path: &Path) -> impl FnOnce(std::io::Error) -> CliError {
+    let path = path.to_path_buf();
+    move |source| CliError::Output { path, source }
+}
+
+/// Refuses files that cannot be written before the run does its work; makes those that do not
+/// exist.
+pub fn check_files(files: &Files<'_>) -> Result<(), CliError> {
+    for path in [files.trajectory, files.atif].into_iter().flatten() {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+            .map_err(unwritable(path))?;
     }
     Ok(())
 }
 
+/// Writes the trajectory files the flags ask for, each whether or not the other can be.
+pub fn write_files(trajectory: &Trajectory, files: &Files<'_>) -> Vec<CliError> {
+    let write = |path: &Path, text: String| std::fs::write(path, text).map_err(unwritable(path));
+    let atif =
+        || serde_json::to_string_pretty(&trajectory.to_atif()).unwrap_or_else(|_| "{}".to_owned());
+    [
+        files
+            .trajectory
+            .map(|path| write(path, trajectory.to_jsonl())),
+        files.atif.map(|path| write(path, atif())),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(Result::err)
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
+
     use super::*;
+
+    #[test]
+    fn one_file_that_cannot_be_written_does_not_cost_the_other() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let (gone, atif) = (
+            folder.path().join("no/such/t"),
+            folder.path().join("a.json"),
+        );
+        let files = Files {
+            trajectory: Some(&gone),
+            atif: Some(&atif),
+        };
+        assert!(check_files(&files).is_err(), "known before the run");
+        let info = AgentInfo {
+            name: "t".into(),
+            version: "1".into(),
+            model_name: None,
+        };
+        let trajectory = TrajectoryRecorder::new("id".to_owned(), info)
+            .finish(TrajectoryEnd::Answer("a".into()));
+        assert_eq!(write_files(&trajectory, &files).len(), 1);
+        assert!(atif.is_file());
+    }
 
     #[test]
     fn the_json_has_the_shape_the_benchmark_reads() {

@@ -21,6 +21,8 @@ pub const MAX_PATCH_BYTES: usize = 256 * 1024;
 /// Most files one patch changes.
 pub const MAX_PATCH_FILES: usize = 20;
 
+const NO_MOVES: &str = "moving a file is not supported; use the file operations";
+
 /// Why a patch could not be read. Shown to the model, which may send a corrected patch.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[non_exhaustive]
@@ -157,6 +159,8 @@ fn syntax(index: usize, reason: impl Into<String>) -> PatchError {
 struct Hunks {
     done: Vec<Hunk>,
     open: Option<Hunk>,
+    /// The mark of the last line taken.
+    mark: char,
 }
 
 impl Hunks {
@@ -181,6 +185,7 @@ impl Hunks {
             Some(mark @ (' ' | '-' | '+')) => (mark, &line[1..]),
             Some(_) => return false,
         };
+        self.mark = mark;
         if mark != '+' {
             hunk.old.push_str(rest);
             hunk.old.push('\n');
@@ -190,6 +195,19 @@ impl Hunks {
             hunk.new.push('\n');
         }
         true
+    }
+
+    /// The line taken last ends the file without a line break.
+    fn ends_bare(&mut self) {
+        let Some(hunk) = &mut self.open else {
+            return;
+        };
+        if self.mark != '+' && hunk.old.ends_with('\n') {
+            hunk.old.pop();
+        }
+        if self.mark != '-' && hunk.new.ends_with('\n') {
+            hunk.new.pop();
+        }
     }
 
     fn into_hunks(mut self) -> Vec<Hunk> {
@@ -235,10 +253,7 @@ fn parse_envelope(lines: &[&str], start: usize) -> Result<Vec<FilePatch>, PatchE
             while index < lines.len() {
                 let body = lines[index];
                 if body.starts_with("*** Move to:") {
-                    return Err(syntax(
-                        index,
-                        "moving a file is not supported; use the file operations",
-                    ));
+                    return Err(syntax(index, NO_MOVES));
                 }
                 if body.starts_with("*** End of File") {
                     index += 1;
@@ -289,6 +304,9 @@ fn parse_unified(lines: &[&str], start: usize) -> Result<Vec<FilePatch>, PatchEr
             && lines
                 .get(index + 1)
                 .is_some_and(|next| next.starts_with("+++ "));
+        if lines[index].starts_with("rename from ") || lines[index].starts_with("copy from ") {
+            return Err(syntax(index, NO_MOVES));
+        }
         if !is_header {
             // `diff --git`, `index`, mode lines, blanks between files.
             index += 1;
@@ -296,6 +314,7 @@ fn parse_unified(lines: &[&str], start: usize) -> Result<Vec<FilePatch>, PatchEr
         }
         let old_path = header_path(&lines[index][4..]);
         let new_path = header_path(&lines[index + 1][4..]);
+        let header = index;
         index += 2;
         let mut hunks = Hunks::default();
         while index < lines.len() {
@@ -311,6 +330,7 @@ fn parse_unified(lines: &[&str], start: usize) -> Result<Vec<FilePatch>, PatchEr
                 hunks.start();
             } else if body.starts_with('\\') {
                 // "\ No newline at end of file"
+                hunks.ends_bare();
             } else if !hunks.line(body) {
                 return Err(syntax(index, "a hunk line must start with ' ', '-' or '+'"));
             }
@@ -323,6 +343,9 @@ fn parse_unified(lines: &[&str], start: usize) -> Result<Vec<FilePatch>, PatchEr
                 path,
             },
             (Some(path), None) => FilePatch::Delete { path },
+            (Some(path), Some(new)) if path != new => {
+                return Err(syntax(header, format!("{path} becomes {new}: {NO_MOVES}")));
+            }
             (Some(path), Some(_)) => FilePatch::Update { path, hunks },
             (None, None) => return Err(syntax(index, "both sides of the diff are /dev/null")),
         });

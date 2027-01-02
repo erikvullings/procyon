@@ -364,7 +364,6 @@ impl RunArgs {
             worktrees: permissions.worktrees,
             vision: settings.vision,
             max_steps: settings.max_steps,
-            timeout: settings.timeout,
             context_window: settings.context_window,
         }
     }

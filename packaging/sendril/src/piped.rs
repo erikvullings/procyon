@@ -14,9 +14,15 @@ const HEAD_BYTES: usize = MAX_BYTES / 4;
 /// Most bytes read at all.
 const MAX_READ: u64 = 64 * 1024 * 1024;
 
-/// The task with what was piped in; `None` when nothing was.
-pub fn read_piped() -> Option<String> {
-    is_piped().then(|| excerpt(std::io::stdin().lock()))?
+/// What was piped in; `None` when nothing was. On a thread of its own, so that a run can be
+/// stopped while the other end keeps the pipe open.
+pub async fn read_piped() -> Option<String> {
+    if !is_piped() {
+        return None;
+    }
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || sender.send(excerpt(std::io::stdin().lock())));
+    receiver.await.ok().flatten()
 }
 
 #[cfg(unix)]

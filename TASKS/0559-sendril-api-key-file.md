@@ -65,3 +65,10 @@ shell, where every program started from it can read them.
   sandboxed commands; MCP redirects stay on one origin. Linux rules not run locally (CI job
   `standalone-agent`); Windows has no git or socket rules. Open from the review: timeouts and
   stopping, config refresh, lost context, lost edits, smaller items.
+- 2027-01-02 claude: batch 2 of that review. Stopping: the time limit covers start-up, Ctrl-C or a signal
+  ends an open question, a daemon that holds the output open no longer hangs `exec`, a closed stdout
+  ends the run, output files are checked first. Refresh: only certainly gone models are removed (with a
+  backup), comments, links and permissions stay. Context: typed notes no longer replace the task, older
+  turns and members' jobs are summarised. Edits: changes to one file wait for each other, files are
+  replaced whole and keep line ends, mark and mode. Checked with the real binary and a fake model on
+  macOS; no real model. The Linux rules of batch 1 passed in CI. Open: the smaller items.

@@ -11,13 +11,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use sendril_agent::command_effects::CommandSite;
+use sendril_agent::compact::{TurnCompaction, compact_turn};
 use sendril_agent::custom::CustomEntry;
 use sendril_agent::os_sandbox;
 use sendril_agent::{
-    CallOutcome, ExecPack, FileChange, FileChangesPack, FileOpsPack, FilesPack, Message,
-    ModelReply, PackPolicy, PlanBoard, Policy, Question as Interrupt, ResultFilter, SkillCatalogue,
-    SubAgents, TokenUsage, ToolCalling, ToolContext, ToolEffect, ToolOutcome, ToolOutput, ToolPack,
-    ToolRegistry, ToolSpec, TurnOptions, TypedTool, redact_secrets, run_sub_agent,
+    CallOutcome, CompactReason, ExecPack, FileChange, FileChangesPack, FileOpsPack, FilesPack,
+    Message, ModelReply, PackPolicy, PlanBoard, Policy, Question as Interrupt, ResultFilter,
+    SkillCatalogue, SubAgents, TokenUsage, ToolCalling, ToolContext, ToolEffect, ToolOutcome,
+    ToolOutput, ToolPack, ToolRegistry, ToolSpec, TurnOptions, TypedTool, compose_system_prompt,
+    fit_messages, redact_secrets, render_text, run_sub_agent,
 };
 use sendril_llm::{LlmError, LlmProbeRequest, LlmProbeTransport};
 use serde::{Deserialize, Serialize};
@@ -30,7 +32,7 @@ use crate::contract::{Host, Offer, Terms, Who, answers};
 use crate::error::CliError;
 use crate::files::LocalFiles;
 use crate::limit::{Machines, machine};
-use crate::model::{Endpoint, generation, read_reply};
+use crate::model::{Endpoint, EndpointSide, Room, generation, read_reply};
 use crate::report::{MemberUse, Usage};
 use crate::roles::{Access, Persona};
 use crate::session::{Console, RunOptions, agent_limit, policy_for, sandbox_for};
@@ -39,7 +41,7 @@ use crate::steer::{Live, with_notes};
 use crate::stop::Stop;
 use crate::team::{Seat, public_url};
 use crate::turns::Turns;
-use crate::window::context_window;
+use crate::window::{ContextWindow, WindowSource, context_window};
 use crate::workspace::Workspace;
 use crate::worktree::{Changed, Worktree, merge};
 
@@ -519,7 +521,10 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
             ));
             return;
         }
-        let merged = merge(&self.shop.workspace, &self.shop.scratch, changes.files);
+        let merged = {
+            let _alone = crate::changes::writing().await;
+            merge(&self.shop.workspace, &self.shop.scratch, changes.files)
+        };
         if !merged.applied.is_empty() {
             let names: Vec<&str> = merged.applied.iter().map(|c| c.path.as_str()).collect();
             output.text.push_str(&format!(
@@ -660,11 +665,19 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
                     .tokens
             }
         };
+        let window = ContextWindow {
+            tokens: window,
+            source: WindowSource::Setting,
+        };
         let mut worker = Worker {
             transport: Arc::clone(&self.transport),
             calling: seat.calling,
             request: seat.request,
             window,
+            room: Room {
+                conversation_bytes: 0,
+                side_input_bytes: window.side_input_bytes(),
+            },
             stop: stop.clone(),
             spent: Mutex::default(),
             replied: AtomicBool::new(false),
@@ -689,6 +702,7 @@ impl<T: LlmProbeTransport + 'static> Crew<T> {
         let (denied, _) = agent_limit(limit, &member_tools(edits, exec))?;
         worker.policy.rules.extend(denied);
         worker.system = system(persona, access, &worker, shared, &self.shop.instructions);
+        worker.room.conversation_bytes = window.conversation_budget(worker.fixed_bytes());
         Ok(worker)
     }
 }
@@ -744,7 +758,9 @@ struct Worker<T: LlmProbeTransport> {
     transport: Arc<T>,
     request: LlmProbeRequest,
     calling: ToolCalling,
-    window: u64,
+    window: ContextWindow,
+    /// What its conversation may take.
+    room: Room,
     stop: Stop,
     spent: Mutex<Spent>,
     /// The model has answered at least once.
@@ -788,6 +804,22 @@ fn member_tools(edits: bool, exec: bool) -> ToolRegistry<()> {
     registry
 }
 
+impl<T: LlmProbeTransport> Worker<T> {
+    /// What every call carries besides the conversation: the instructions and the tools.
+    fn fixed_bytes(&self) -> usize {
+        let registry = member_tools(self.edits, self.exec);
+        let skills = SkillCatalogue::default();
+        let tools = registry.specs_for(self.calling);
+        compose_system_prompt(&self.system, &registry, self.calling, &skills).len()
+            + tools
+                .iter()
+                .map(|tool| {
+                    tool.name.len() + tool.description.len() + tool.schema.to_string().len()
+                })
+                .sum::<usize>()
+    }
+}
+
 #[async_trait]
 impl<T: LlmProbeTransport> SubAgents for Worker<T> {
     fn calling(&self) -> ToolCalling {
@@ -809,7 +841,7 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
 
     fn turn_options(&self) -> TurnOptions {
         TurnOptions {
-            context_window: Some(self.window),
+            context_window: Some(self.window.tokens),
             filter_result: Some(ResultFilter::new(redact_secrets)),
             policy: Some(self.policy.clone()),
             ..TurnOptions::default()
@@ -839,12 +871,26 @@ impl<T: LlmProbeTransport> SubAgents for Worker<T> {
         self.stop.is_stopped()
     }
 
+    /// A job has no step limit, so a long one is summarised like the lead's turn.
+    async fn compact(&self, messages: &[Message], reason: CompactReason) -> Option<TurnCompaction> {
+        let token = self.stop.token();
+        let side = EndpointSide::new(&*self.transport, &self.request, &token, self.room);
+        // Without a summary the oldest steps are left out of the call.
+        compact_turn(messages, self.room.conversation_bytes, reason, &side)
+            .await
+            .ok()
+            .flatten()
+    }
+
     async fn generate(
         &self,
         system: &str,
         messages: &[Message],
         tools: &[ToolSpec],
     ) -> Result<ModelReply, String> {
+        let limit = self.room.conversation_bytes;
+        let fitted = (render_text(messages).len() > limit).then(|| fit_messages(messages, limit));
+        let messages = fitted.as_deref().unwrap_or(messages);
         let messages = {
             let mut heard = locked(&self.heard);
             let new = self.live.since(self.first_note + heard.len());

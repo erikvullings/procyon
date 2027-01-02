@@ -10,7 +10,9 @@ use sendril_llm::{LOCAL_SERVERS, LlmProbeTransport, LocalServer, find_local_serv
 use tokio_util::sync::CancellationToken;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
-use crate::config::{ConfigFile, Endpoint, Environment, Protocol, Settings, root};
+use crate::config::{
+    ConfigFile, Endpoint, Environment, Protocol, Settings, Table as Settable, root,
+};
 use crate::error::ConfigError;
 use crate::pick::Menu;
 
@@ -20,7 +22,6 @@ const EXTRA_PORTS: &[(&str, &str)] = &[("oMLX", "8001"), ("vLLM", "8000")];
 
 /// The settings that are on or off, all off in a new file.
 const SWITCHES: &[&str] = &[
-    "native_tools",
     "allow_edits",
     "allow_exec",
     "unsandboxed",
@@ -42,6 +43,7 @@ const TEMPLATE: &str = "\
 # base_url = \"http://127.0.0.1:11434/v1\"
 # model = \"name\"
 # api_key_env = \"OPENAI_API_KEY\"   # the variable that holds the key, never the key
+# native_tools = true              # default: what suits the protocol
 # timeout = 600                    # seconds for a whole run
 # max_steps = 100                  # model calls with tool calls
 # context_window = 32768           # default: what the endpoint reports
@@ -90,6 +92,10 @@ pub struct Listing {
     pub endpoint: Option<String>,
     /// The chat models it lists.
     pub models: Vec<String>,
+    /// The other models it lists: for speech, embedding and the like.
+    pub others: Vec<String>,
+    /// There may be more models than these.
+    pub cut: bool,
     /// The protocol its profiles are given.
     pub protocol: Protocol,
 }
@@ -109,6 +115,32 @@ fn chats(model: &str) -> bool {
     ]
     .iter()
     .any(|word| name.contains(word))
+}
+
+/// The models a server listed, the chat models first, and whether the list may have been cut short.
+fn sorted(models: Vec<String>) -> (Vec<String>, Vec<String>, bool) {
+    let cut = models.len() >= FULL_LIST;
+    let (chat, others) = models.into_iter().partition(|model| chats(model));
+    (chat, others, cut)
+}
+
+/// The server at `url`, whether it is written with a name or a number for this computer.
+fn server(url: &str) -> String {
+    let url = root(url);
+    for name in ["://localhost", "://[::1]"] {
+        if let Some((scheme, rest)) = url.split_once(name)
+            && (rest.is_empty() || rest.starts_with([':', '/']))
+        {
+            return format!("{scheme}://127.0.0.1{rest}");
+        }
+    }
+    url.to_owned()
+}
+
+/// Whether two names are one model: Ollama lists `x` as `x:latest`.
+fn same_model(one: &str, other: &str) -> bool {
+    let bare = |name: &str| name.strip_suffix(":latest").unwrap_or(name).to_owned();
+    bare(one) == bare(other)
 }
 
 /// The known local servers and the extra ports.
@@ -148,29 +180,30 @@ pub async fn discover(
         .iter()
         .map(|(_, port)| format!("http://127.0.0.1:{port}"))
         .collect();
-    let listed: Vec<&str> = file
+    let listed: Vec<String> = file
         .endpoints
         .iter()
-        .map(|endpoint| root(&endpoint.base_url))
+        .map(|endpoint| server(&endpoint.base_url))
         .collect();
     let mut found: Vec<Listing> =
         find_local_servers(&local_candidates(&extra), transport, &cancellation)
             .await
             .into_iter()
             // A listed endpoint is asked with its own key below.
-            .filter(|server| !listed.contains(&root(&server.base_url)))
-            .map(|server| Listing {
-                server: server.name,
-                base_url: format!("{}/v1", server.base_url),
-                api_key_env: None,
-                api_key_file: None,
-                endpoint: None,
-                protocol: Protocol::Openai,
-                models: server
-                    .models
-                    .into_iter()
-                    .filter(|model| chats(model))
-                    .collect(),
+            .filter(|found| !listed.contains(&server(&found.base_url)))
+            .map(|found| {
+                let (models, others, cut) = sorted(found.models);
+                Listing {
+                    server: found.name,
+                    base_url: format!("{}/v1", found.base_url),
+                    api_key_env: None,
+                    api_key_file: None,
+                    endpoint: None,
+                    protocol: Protocol::Openai,
+                    models,
+                    others,
+                    cut,
+                }
             })
             .collect();
     let mut notes = Vec::new();
@@ -215,6 +248,7 @@ async fn ask(
         .await
         .map_err(|error| format!("no model list ({error})"))?
         .ok_or("it has no model list")?;
+    let (models, others, cut) = sorted(sendril_llm::bounded_model_ids(models));
     Ok(Listing {
         server: endpoint
             .name
@@ -225,10 +259,9 @@ async fn ask(
         base_url: endpoint.url(),
         api_key_env: endpoint.api_key_env.clone(),
         api_key_file: endpoint.api_key_file.clone(),
-        models: sendril_llm::bounded_model_ids(models)
-            .into_iter()
-            .filter(|model| chats(model))
-            .collect(),
+        models,
+        others,
+        cut,
     })
 }
 
@@ -265,14 +298,9 @@ pub fn merge(old: Option<&str>, found: &[Listing], path: &Path) -> Result<Merged
 
     let mut names: Vec<String> = file.profiles.keys().cloned().collect();
     let has = |base_url: &str, model: &str| {
-        file.profiles.values().any(|profile| {
-            profile
-                .base_url
-                .as_deref()
-                .or(file.defaults.base_url.as_deref())
-                .is_some_and(|url| root(url) == root(base_url))
-                && profile.model.as_deref() == Some(model)
-        })
+        file.profiles
+            .values()
+            .any(|profile| is_for(&file, profile, base_url, model))
     };
     let mut added = Vec::new();
     let mut entries = LocalEndpoints::new(&file);
@@ -286,7 +314,7 @@ pub fn merge(old: Option<&str>, found: &[Listing], path: &Path) -> Result<Merged
             name_endpoint(&file, listing, &endpoint, &mut document);
         }
         for model in &listing.models {
-            let plain = format!("{}/{model}", slug(&listing.server));
+            let plain = plain_name(&listing.server, model);
             if has(&listing.base_url, model) || file.skip_models.contains(&plain) {
                 continue;
             }
@@ -336,6 +364,24 @@ pub fn merge(old: Option<&str>, found: &[Listing], path: &Path) -> Result<Merged
     })
 }
 
+/// Whether `profile` is `model` on the server at `base_url`.
+fn is_for(file: &ConfigFile, profile: &Settable, base_url: &str, model: &str) -> bool {
+    profile
+        .base_url
+        .as_deref()
+        .or(file.defaults.base_url.as_deref())
+        .is_some_and(|url| server(url) == server(base_url))
+        && profile
+            .model
+            .as_deref()
+            .is_some_and(|own| same_model(own, model))
+}
+
+/// What a refresh calls the profile of `model`.
+fn plain_name(server: &str, model: &str) -> String {
+    format!("{}/{model}", slug(server))
+}
+
 /// What a refresh writes in a profile; a profile holding more has settings of the person's own.
 const WRITTEN_KEYS: [&str; 6] = [
     "endpoint",
@@ -363,23 +409,24 @@ fn remove_gone(
         };
         let lists: Vec<&Listing> = found
             .iter()
-            .filter(|listing| root(&listing.base_url) == root(url))
+            .filter(|listing| server(&listing.base_url) == server(url))
             .collect();
         let gone = !lists.is_empty()
             && lists.iter().all(|listing| {
-                !listing.models.is_empty()
-                    && listing.models.len() < FULL_LIST
-                    && !listing.models.contains(model)
+                let mut listed = listing.models.iter().chain(&listing.others).peekable();
+                !listing.cut
+                    && listed.peek().is_some()
+                    && !listed.any(|listed| same_model(listed, model))
             });
         if !gone {
             continue;
         }
         let profiles = document.get_mut("profiles").and_then(Item::as_table_mut);
-        let own_settings = profiles
-            .as_ref()
-            .and_then(|profiles| profiles.get(name))
+        let table = profiles.as_ref().and_then(|profiles| profiles.get(name));
+        let own_settings = table
             .and_then(Item::as_table_like)
             .is_none_or(|table| table.iter().any(|(key, _)| !WRITTEN_KEYS.contains(&key)));
+        let commented = table.and_then(Item::as_table).is_some_and(has_comment);
         let reason = if file.default_profile.as_ref() == Some(name) {
             Some("it is the default_profile")
         } else if file.teams.values().any(|team| {
@@ -392,6 +439,8 @@ fn remove_gone(
             Some("a team names it")
         } else if own_settings {
             Some("it has settings of its own")
+        } else if commented {
+            Some("it has a comment")
         } else {
             None
         };
@@ -406,6 +455,29 @@ fn remove_gone(
     (removed, kept)
 }
 
+/// Whether the person wrote a comment above or in `table`.
+fn has_comment(table: &Table) -> bool {
+    let above = table.decor().prefix().and_then(|prefix| prefix.as_str());
+    above.is_some_and(|above| above.contains('#')) || table.to_string().contains('#')
+}
+
+/// Takes `key` out of `table` and gives the comment lines above it and the one behind it.
+fn take_comments(table: &mut Table, key: &str) -> (String, String) {
+    let Some((key, item)) = table.remove_entry(key) else {
+        return <_>::default();
+    };
+    let text = |raw: Option<&toml_edit::RawString>| {
+        raw.and_then(|raw| raw.as_str())
+            .filter(|text| text.contains('#'))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    (
+        text(key.leaf_decor().prefix()),
+        text(item.as_value().and_then(|value| value.decor().suffix())),
+    )
+}
+
 /// Turns the profiles that repeat `listing`'s server, and have nothing of the person's own, into
 /// references to its entry.
 fn name_endpoint(file: &ConfigFile, listing: &Listing, endpoint: &str, document: &mut DocumentMut) {
@@ -418,23 +490,30 @@ fn name_endpoint(file: &ConfigFile, listing: &Listing, endpoint: &str, document:
             && profile.api_key_file.is_none()
             && profile
                 .protocol
+                // What it takes from the top-level keys, an endpoint would replace.
+                .or(file.defaults.protocol)
                 .is_none_or(|spoken| spoken == listing.protocol)
             && profile
                 .base_url
                 .as_deref()
-                .is_some_and(|url| root(url) == root(&listing.base_url));
+                .is_some_and(|url| server(url) == server(&listing.base_url));
         let Some(table) = profiles.get_mut(name).and_then(Item::as_table_mut) else {
             continue;
         };
         if !same || !table.iter().all(|(key, _)| WRITTEN_KEYS.contains(&key)) {
             continue;
         }
-        table.remove("base_url");
-        table.remove("protocol");
-        let model = table.remove("model");
-        table.insert("endpoint", value(endpoint));
-        if let Some(model) = model {
-            table.insert("model", model);
+        let (above, behind) = take_comments(table, "base_url");
+        let (above_protocol, _) = take_comments(table, "protocol");
+        let model = table.remove_entry("model");
+        let mut named = toml_edit::Value::from(endpoint);
+        named.decor_mut().set_suffix(behind);
+        let mut key = toml_edit::Key::new("endpoint");
+        key.leaf_decor_mut()
+            .set_prefix(format!("{above}{above_protocol}"));
+        table.insert_formatted(&key, Item::Value(named));
+        if let Some((key, model)) = model {
+            table.insert_formatted(&key, model);
         }
     }
 }
@@ -443,7 +522,7 @@ fn name_endpoint(file: &ConfigFile, listing: &Listing, endpoint: &str, document:
 /// profiles name them like those of the file's own endpoints.
 struct LocalEndpoints<'a> {
     file: &'a ConfigFile,
-    /// The entries written now, as server URL (without `/v1`) and name.
+    /// The entries written now, as [`server`] and name.
     written: Vec<(String, String)>,
 }
 
@@ -458,11 +537,11 @@ impl<'a> LocalEndpoints<'a> {
     /// The name of the entry for `listing`'s server, written when there is none yet. `None` when
     /// the file lists the server without a name, or `endpoints` is not written as tables.
     fn name_for(&mut self, listing: &Listing, document: &mut DocumentMut) -> Option<String> {
-        let url = root(&listing.base_url);
-        if let Some((_, name)) = self.written.iter().find(|(written, _)| written == url) {
+        let url = server(&listing.base_url);
+        if let Some((_, name)) = self.written.iter().find(|(written, _)| *written == url) {
             return Some(name.clone());
         }
-        let listed = |endpoint: &Endpoint| root(&endpoint.base_url) == url;
+        let listed = |endpoint: &Endpoint| server(&endpoint.base_url) == url;
         if listing.api_key_env.is_some()
             || listing.api_key_file.is_some()
             || self.file.endpoints.iter().any(listed)
@@ -491,7 +570,7 @@ impl<'a> LocalEndpoints<'a> {
             .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
             .as_array_of_tables_mut()?
             .push(entry);
-        self.written.push((url.to_owned(), name.clone()));
+        self.written.push((url, name.clone()));
         Some(name)
     }
 }
@@ -525,8 +604,20 @@ fn slug(server: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Writes `text` beside the file and renames it, so a failed write leaves the old file.
+/// Writes `text` beside the file and renames it, so a failed write leaves the old file. A link
+/// stays one, and the file stays as private as it was.
 fn write(path: &Path, text: &str) -> Result<(), ConfigError> {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    write_as(&real, text, &real)
+}
+
+/// Keeps `old`, the text of the file at `path`, in `config.toml.bak`.
+fn back_up(path: &Path, old: &str) -> Result<(), ConfigError> {
+    write_as(&path.with_extension("toml.bak"), old, path)
+}
+
+/// Writes `text` to `path` with the permissions of `like`, if that exists.
+fn write_as(path: &Path, text: &str, like: &Path) -> Result<(), ConfigError> {
     let unwritable = |error: std::io::Error| ConfigError::Unwritable {
         path: path.display().to_string(),
         message: error.to_string(),
@@ -535,7 +626,15 @@ fn write(path: &Path, text: &str) -> Result<(), ConfigError> {
         std::fs::create_dir_all(folder).map_err(unwritable)?;
     }
     let partial = path.with_extension("toml.new");
-    std::fs::write(&partial, text).map_err(unwritable)?;
+    let permissions = std::fs::metadata(like).map(|found| found.permissions());
+    std::fs::File::create(&partial)
+        .and_then(|mut file| {
+            if let Ok(permissions) = permissions {
+                file.set_permissions(permissions)?;
+            }
+            std::io::Write::write_all(&mut file, text.as_bytes())
+        })
+        .map_err(unwritable)?;
     std::fs::rename(&partial, path).map_err(unwritable)
 }
 
@@ -562,6 +661,36 @@ fn wanted(file: &ConfigFile) -> (Vec<String>, Vec<bool>) {
         .unzip()
 }
 
+/// The server and the model of `profile`, and the name a refresh would give it; `None` when neither
+/// what was `found` nor the file's endpoints say what its server is called.
+fn listed_as(
+    file: &ConfigFile,
+    profile: &Settable,
+    found: &[Listing],
+) -> Option<(String, String, String)> {
+    let url = profile
+        .base_url
+        .as_ref()
+        .or(file.defaults.base_url.as_ref())?;
+    let own = profile.model.as_ref()?;
+    let listing = found
+        .iter()
+        .find(|listing| server(&listing.base_url) == server(url));
+    let model = listing
+        .and_then(|listing| listing.models.iter().find(|model| same_model(model, own)))
+        .unwrap_or(own);
+    let called = match listing {
+        Some(listing) => &listing.server,
+        None => file
+            .endpoints
+            .iter()
+            .find(|endpoint| server(&endpoint.base_url) == server(url))?
+            .name
+            .as_ref()?,
+    };
+    Some((url.clone(), model.clone(), plain_name(called, model)))
+}
+
 /// The text of the file with only the ticked models: the others lose their profile and are
 /// skipped from now on; a ticked one that was skipped is added again from `found`.
 fn select(
@@ -571,10 +700,31 @@ fn select(
     found: &[Listing],
     path: &Path,
 ) -> Result<String, ConfigError> {
+    let file = ConfigFile::parse(old, path)?;
     let mut document = document(old, path)?;
-    let mut skipped = Array::new();
-    for (name, _) in names.iter().zip(ticked).filter(|(_, on)| !**on) {
-        skipped.push(name.as_str());
+    let mut skipped: Vec<String> = Vec::new();
+    let dropped = |name: &String| names.iter().zip(ticked).any(|(n, on)| n == name && !on);
+    for name in names.iter().filter(|name| dropped(name)) {
+        // Skipped by the name a refresh would give the model, not the person's own for it.
+        let model = file
+            .profiles
+            .get(name)
+            .and_then(|profile| listed_as(&file, profile, found));
+        let skip = match model {
+            // Another profile of this model stays, so no refresh adds one.
+            Some((url, model, _))
+                if file.profiles.iter().any(|(other, profile)| {
+                    !dropped(other) && is_for(&file, profile, &url, &model)
+                }) =>
+            {
+                None
+            }
+            Some((_, _, plain)) => Some(plain),
+            None => Some(name.clone()),
+        };
+        if let Some(skip) = skip.filter(|skip| !skipped.contains(skip)) {
+            skipped.push(skip);
+        }
         if let Some(profiles) = document.get_mut("profiles").and_then(Item::as_table_mut) {
             profiles.remove(name);
         }
@@ -585,7 +735,7 @@ fn select(
     if skipped.is_empty() {
         document.remove("skip_models");
     } else {
-        document["skip_models"] = value(skipped);
+        document["skip_models"] = value(Array::from_iter(skipped));
     }
     Ok(merge(Some(&document.to_string()), found, path)?.text)
 }
@@ -607,7 +757,7 @@ pub fn choose(path: &Path, found: &[Listing], term: &Term) -> Result<(), ConfigE
     if models.show(term, title).map_err(gone)? && models.ticked() != ticked {
         let old = read(path)?;
         let text = select(&old, &names, models.ticked(), found, path)?;
-        write(&path.with_extension("toml.bak"), &old)?;
+        back_up(path, &old)?;
         write(path, &text)?;
         term.write_line(&format!(
             "saved; the file as it was is in {}",
@@ -707,6 +857,9 @@ pub async fn refresh(
         lines.push(format!("{} is up to date", path.display()));
         return Ok(Refreshed { lines, found });
     }
+    if let Some(old) = old.as_deref().filter(|_| !merged.removed.is_empty()) {
+        back_up(path, old)?;
+    }
     write(path, &merged.text)?;
     lines.push(format!("wrote {}", path.display()));
     Ok(Refreshed { lines, found })
@@ -725,6 +878,8 @@ mod tests {
             endpoint: None,
             protocol: Protocol::Openai,
             models: models.iter().map(|model| (*model).to_owned()).collect(),
+            others: Vec::new(),
+            cut: false,
         }
     }
 
@@ -823,6 +978,8 @@ mod tests {
             endpoint: None,
             protocol: Protocol::Openai,
             models: vec!["m".into()],
+            others: Vec::new(),
+            cut: false,
         }];
         let merged = merge(None, &found, Path::new("config.toml")).expect("merged");
         assert!(
@@ -930,6 +1087,95 @@ mod tests {
         assert!(merged.removed.is_empty(), "{}", merged.text);
         let kept: Vec<&str> = merged.kept.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(kept, ["led", "main", "tuned"]);
+    }
+
+    #[test]
+    fn a_profile_goes_only_when_its_model_is_certainly_gone() {
+        let profile = |model: &str| {
+            format!("[profiles.p]\nbase_url = \"http://localhost:8001/v1\"\nmodel = \"{model}\"\n")
+        };
+        let merged = |model: &str, found: &Listing| {
+            merge(
+                Some(&profile(model)),
+                std::slice::from_ref(found),
+                Path::new("c.toml"),
+            )
+            .expect("merged")
+        };
+        let latest = merged("llama3.2", &listing(&["llama3.2:latest"]));
+        assert!(latest.removed.is_empty() && latest.added.is_empty());
+        let mut speech = listing(&["a"]);
+        speech.others.push("my-tts".into());
+        assert!(merged("my-tts", &speech).removed.is_empty());
+        let mut cut = listing(&["a"]);
+        cut.cut = true;
+        assert!(merged("z", &cut).removed.is_empty());
+        assert_eq!(merged("z", &listing(&["a"])).removed, ["p"]);
+    }
+
+    #[test]
+    fn comments_survive_a_refresh() {
+        let old = "[profiles.a]\n# the big one\nbase_url = \"http://127.0.0.1:8001/v1\" # desk\n\
+                   # slow\nmodel = \"a\"\n\n# keep me\n[profiles.z]\n\
+                   base_url = \"http://127.0.0.1:8001/v1\"\nmodel = \"z\"\n";
+        let merged = merge(Some(old), &[listing(&["a"])], Path::new("c.toml")).expect("merged");
+        assert!(merged.removed.is_empty(), "{}", merged.text);
+        assert!(
+            merged
+                .text
+                .contains("# the big one\nendpoint = \"omlx\" # desk\n# slow\nmodel = \"a\""),
+            "{}",
+            merged.text
+        );
+        assert!(merged.text.contains("# keep me"), "{}", merged.text);
+    }
+
+    #[test]
+    fn a_profile_that_inherits_another_protocol_is_not_moved_to_the_endpoint() {
+        let old = "protocol = \"responses\"\n[profiles.a]\n\
+                   base_url = \"http://127.0.0.1:8001/v1\"\nmodel = \"a\"\n";
+        let merged = merge(Some(old), &[listing(&["a"])], Path::new("c.toml")).expect("merged");
+        assert_eq!(parsed(&merged.text).profiles["a"].endpoint, None);
+    }
+
+    #[test]
+    fn a_refresh_leaves_tool_calls_to_the_protocol() {
+        let merged = merge(None, &[], Path::new("c.toml")).expect("merged");
+        assert_eq!(parsed(&merged.text).defaults.native_tools, None);
+    }
+
+    #[test]
+    fn unticking_a_profile_with_a_name_of_its_own_skips_the_model() {
+        let path = Path::new("c.toml");
+        let found = [listing(&["a", "b"])];
+        let old = "[profiles.fast]\nbase_url = \"http://127.0.0.1:8001/v1\"\nmodel = \"a\"\n\
+                   [profiles.twin]\nbase_url = \"http://127.0.0.1:8001/v1\"\nmodel = \"a\"\n";
+        let names = ["fast".to_owned(), "twin".to_owned()];
+        let none = parsed(&select(old, &names, &[false, false], &found, path).expect("selected"));
+        assert_eq!(none.skip_models, ["omlx/a"]);
+        assert_eq!(none.profiles.keys().collect::<Vec<_>>(), ["omlx/b"]);
+        let one = parsed(&select(old, &names, &[false, true], &found, path).expect("selected"));
+        assert!(one.skip_models.is_empty());
+        assert_eq!(one.profiles.keys().collect::<Vec<_>>(), ["omlx/b", "twin"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_private_file_stays_linked_and_private() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().expect("tempdir");
+        let (real, link) = (folder.path().join("dot.toml"), folder.path().join("c.toml"));
+        std::fs::write(&real, "old").expect("file");
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        std::os::unix::fs::symlink(&real, &link).expect("link");
+        back_up(&link, "old").expect("kept");
+        write(&link, "new").expect("written");
+        assert!(std::fs::symlink_metadata(&link).expect("link").is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).expect("text"), "new");
+        for file in [real, link.with_extension("toml.bak")] {
+            let mode = std::fs::metadata(&file).expect("file").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+        }
     }
 
     #[test]

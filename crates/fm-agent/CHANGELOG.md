@@ -11,6 +11,10 @@ workspace `rust-version`; CI builds with the pinned toolchain in `rust-toolchain
   with network, reach the sockets of the person's other programs (macOS: any outside the writable
   folders; Linux: session bus, Docker, tmux, SSH agent, X server and those under `/run`).
 - Security: file tools refuse to write in `.git` (`paths::is_git_internal`), for every host.
+- `SubAgents::compact` (default: none) makes room in a sub-agent's conversation, as
+  `TurnHost::compact` does for the lead's.
+- `apply_patch` honours `\ No newline at end of file`, changes the last line of a file without a final
+  newline, and refuses a unified diff that renames or copies instead of ignoring the new name.
 - `CommandRunner::finished` (default: none) hands the turn loop the background processes that
   ended; `run_turn` tells the model before its next step, or when it would otherwise answer, and
   reports `TurnEvent::ProcessEnded`. A host no longer depends on the model polling `process_output`.

@@ -17,6 +17,7 @@ use crate::input::PlainLines;
 use crate::input::{SharedLines, Typed};
 use crate::shown::{visible, visible_line};
 use crate::stop::Stop;
+use tokio_util::sync::CancellationToken;
 
 /// What is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,13 +142,14 @@ impl Terminal {
         lines: &SharedLines,
         output: &Mutex<Box<dyn Write + Send>>,
         stop: &Stop,
+        turn: &CancellationToken,
         question: &Question,
         offer_all: bool,
     ) -> Answer {
         let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
         let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
         // The turn was stopped while this question waited for another one.
-        if stop.is_stopped() {
+        if turn.is_cancelled() {
             return Answer::No;
         }
         lines.discard_typed();
@@ -184,6 +186,25 @@ impl Terminal {
     }
 }
 
+/// What `read` gives, or `None` once the turn is stopped: nobody has to press Enter for that. On a
+/// thread of its own, since the runtime would wait at exit for a read it cannot end.
+async fn reading<R: Send + 'static>(
+    stop: &Stop,
+    read: impl FnOnce(&CancellationToken) -> R + Send + 'static,
+) -> Option<R> {
+    let turn = stop.token();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    std::thread::spawn({
+        let turn = turn.clone();
+        move || sender.send(read(&turn))
+    });
+    tokio::select! {
+        biased;
+        read = receiver => read.ok(),
+        () = turn.cancelled() => None,
+    }
+}
+
 /// What the person typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Answer {
@@ -201,8 +222,8 @@ impl Approver for Terminal {
         }
         let (lines, output) = (Arc::clone(&self.lines), Arc::clone(&self.output));
         let (asked, stop) = (question.clone(), self.stop.clone());
-        let answer = tokio::task::spawn_blocking(move || {
-            Self::prompt(&lines, &output, &stop, &asked, grantable)
+        let answer = reading(&self.stop, move |turn| {
+            Self::prompt(&lines, &output, &stop, turn, &asked, grantable)
         })
         .await
         .unwrap_or(Answer::No);
@@ -219,10 +240,10 @@ impl Approver for Terminal {
     async fn answer(&self, question: &str) -> Option<String> {
         let (lines, output) = (Arc::clone(&self.lines), Arc::clone(&self.output));
         let (question, stop) = (question.to_owned(), self.stop.clone());
-        tokio::task::spawn_blocking(move || {
+        reading(&self.stop, move |turn| {
             let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
             let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
-            if stop.is_stopped() {
+            if turn.is_cancelled() {
                 return None;
             }
             lines.discard_typed();
@@ -237,7 +258,6 @@ impl Approver for Terminal {
             }
         })
         .await
-        .ok()
         .flatten()
     }
 }
@@ -616,6 +636,31 @@ mod tests {
         let lines: SharedLines = Arc::new(Mutex::new(Box::new(Typeahead(vec!["y", "y"]))));
         let terminal = Terminal::with_lines(lines, Capture::default(), Stop::default());
         assert!(!terminal.ask(&command(None)).await);
+    }
+
+    /// A person who never presses Enter.
+    struct Away;
+
+    impl crate::input::Lines for Away {
+        fn read(&mut self, _prompt: &str, _output: &mut dyn Write) -> Typed {
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn stopping_the_turn_ends_an_open_question() {
+        let stop = Stop::default();
+        let lines: SharedLines = Arc::new(Mutex::new(Box::new(Away)));
+        let terminal = Terminal::with_lines(lines, Capture::default(), stop.clone());
+        let later = async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            stop.stop();
+        };
+        let change = edit("Edit a.txt");
+        let (allowed, ()) = tokio::join!(terminal.ask(&change), later);
+        assert!(!allowed);
     }
 
     #[tokio::test]

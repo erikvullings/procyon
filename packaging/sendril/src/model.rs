@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use sendril_agent::compact::{compact_turn, compact_when};
+use sendril_agent::compact::{compact_turn, compact_when, needs_compaction};
 use sendril_agent::{
     CompactReason, Compacted, FinishReason, ImageDescriber, ImagePart, Message, ModelReply,
     PlanBoard, Reasoning, ReplySink, RetryNotice, SideModel, SideModelError, TokenUsage,
-    ToolCallRecord, ToolCalling, ToolSpec, TurnHost, fit_messages, render_text,
+    ToolCallRecord, ToolCalling, ToolSpec, TurnHost, estimate_tokens, fit_messages, render_text,
 };
 use sendril_llm::{
     ChatOutcome, LlmChatGeneration, LlmError, LlmImageAttachment, LlmProbeRequest,
@@ -207,22 +207,60 @@ impl<T: LlmProbeTransport> EndpointHost<T> {
         let Some(room) = self.room else {
             return Ok(false);
         };
+        self.summarise_earlier(room, true).await
+    }
+
+    /// Replaces the older messages with a summary when `due` or when they take too much of `room`.
+    async fn summarise_earlier(&mut self, room: Room, due: bool) -> Result<bool, SideModelError> {
         let request = self.endpoint.request();
         let token = self.stop.token();
-        let side = EndpointSide {
-            transport: &*self.transport,
-            request: &request,
-            cancellation: &token,
-            input_bytes: room.side_input_bytes,
-            calls: AtomicUsize::new(0),
-        };
+        let side = EndpointSide::new(&*self.transport, &request, &token, room);
         let budget = room.conversation_bytes;
-        let done = compact_when(&self.conversation, budget, true, &side, &|_| {}).await?;
+        let done = compact_when(&self.conversation, budget, due, &side, &|_| {}).await?;
         let Some(done) = done else {
             return Ok(false);
         };
         self.conversation.splice(..done.covered, [done.message()]);
         Ok(true)
+    }
+
+    /// Summarises what was said before the person's last message when the conversation is about to
+    /// outgrow its room, so that it is not dropped later. Each turn tries anew.
+    pub async fn make_room(&mut self) -> Option<Compacted> {
+        self.compaction_failed = false;
+        self.make_room_before_the_task().await
+    }
+
+    async fn make_room_before_the_task(&mut self) -> Option<Compacted> {
+        let room = self.room.filter(|_| !self.compaction_failed)?;
+        let task = self
+            .conversation
+            .iter()
+            .rposition(|message| matches!(message, Message::User(_)))?;
+        // A summary alone is as short as it gets.
+        let earlier = self.conversation[..task]
+            .iter()
+            .any(|message| !matches!(message, Message::Note(_)));
+        if !earlier || !needs_compaction(&self.conversation, room.conversation_bytes) {
+            return None;
+        }
+        let tokens = |messages: &[Message]| estimate_tokens(&render_text(messages));
+        let (before, messages) = (tokens(&self.conversation), self.conversation.len());
+        match self.summarise_earlier(room, false).await {
+            Ok(true) => {
+                self.notices.compacted(messages, self.conversation.len());
+                Some(Compacted {
+                    before,
+                    after: tokens(&self.conversation),
+                })
+            }
+            Ok(false) => None,
+            Err(error) => {
+                self.compaction_failed = true;
+                self.notices.compaction_failed(&error.0);
+                None
+            }
+        }
     }
 
     /// The conversation as it stands.
@@ -462,13 +500,31 @@ impl<T: LlmProbeTransport> ImageDescriber for Looker<T> {
 
 /// The summary calls of a compaction: the same endpoint and model, a fresh context with no
 /// history and no tools.
-struct EndpointSide<'a, T> {
+pub struct EndpointSide<'a, T> {
     transport: &'a T,
     request: &'a LlmProbeRequest,
     cancellation: &'a CancellationToken,
     input_bytes: usize,
     /// Summary calls made.
     calls: AtomicUsize,
+}
+
+impl<'a, T> EndpointSide<'a, T> {
+    /// Calls of `request`'s model, each given at most what `room` says.
+    pub fn new(
+        transport: &'a T,
+        request: &'a LlmProbeRequest,
+        cancellation: &'a CancellationToken,
+        room: Room,
+    ) -> Self {
+        Self {
+            transport,
+            request,
+            cancellation,
+            input_bytes: room.side_input_bytes,
+            calls: AtomicUsize::new(0),
+        }
+    }
 }
 
 #[async_trait]
@@ -516,8 +572,11 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
     }
 
     async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ModelError> {
-        for note in self.live.iter().flat_map(|live| live.for_lead()) {
-            self.conversation.push(Message::User(steer::said(&note)));
+        let notes = self.live.as_ref().map(|live| live.for_lead());
+        for note in notes.into_iter().flatten() {
+            // Not a message of its own: the task stays the message the turn is about, which is the
+            // one that is never cut.
+            self.push_note(&steer::said(&note));
         }
         let mut shortened = 0;
         let outcome = loop {
@@ -587,20 +646,14 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
         };
         let request = self.endpoint.request();
         let token = self.stop.token();
-        let side = EndpointSide {
-            transport: &*self.transport,
-            request: &request,
-            cancellation: &token,
-            input_bytes: room.side_input_bytes,
-            calls: AtomicUsize::new(0),
-        };
+        let side = EndpointSide::new(&*self.transport, &request, &token, room);
         let result = compact_turn(&self.conversation, room.conversation_bytes, reason, &side).await;
         if matches!(result, Ok(None)) && side.calls.load(Ordering::Relaxed) > 0 {
             // The summary saved nothing (the instructions crowd the window, not the history):
             // not worth a model call every round.
             self.retry_at = self.conversation.len() + RETRY_AFTER_MESSAGES;
         }
-        match result {
+        let made = match result {
             Ok(Some(done)) => {
                 let (compacted, before) = (done.compacted, self.conversation.len());
                 done.apply(&mut self.conversation);
@@ -617,7 +670,15 @@ impl<T: LlmProbeTransport> TurnHost for EndpointHost<T> {
                 self.notices.compaction_failed(&error.0);
                 Ok(None)
             }
-        }
+        }?;
+        // The turn itself is as short as it gets: what came before it is next.
+        Ok(match self.make_room_before_the_task().await {
+            Some(more) => Some(Compacted {
+                before: made.map_or(more.before, |made| made.before),
+                after: more.after,
+            }),
+            None => made,
+        })
     }
 
     fn is_cancelled(&self) -> bool {
@@ -687,6 +748,60 @@ mod tests {
         let reply = host.generate(&mut sink).await.expect("reply");
         assert_eq!(reply.text, "TOOL {\"name\":\"list_dir\"}");
         assert_eq!(sink.0, reply.text, "it is shown as the words it is");
+    }
+
+    /// A host whose conversation has `bytes` of room, with a model that answers and summarises.
+    fn roomy(bytes: usize, summary: Result<&str, LlmError>) -> EndpointHost<Playback> {
+        let (mut host, asked) = host(ToolCalling::Native, Vec::new());
+        host.transport = Arc::new(Playback::new(Vec::new(), asked).with_summary(summary));
+        host.room = Some(Room {
+            conversation_bytes: bytes,
+            side_input_bytes: 4096,
+        });
+        host
+    }
+
+    #[tokio::test]
+    async fn earlier_turns_are_summarised_before_they_would_be_dropped() {
+        let mut host = roomy(2000, Ok("Always answer in Dutch."));
+        for _ in 0..4 {
+            host.push_assistant(&"word ".repeat(80), &[], None);
+            host.push_user("and then?".into());
+        }
+        let made = host.make_room().await.expect("a summary");
+        assert!(made.after < made.before);
+        let kept = render_text(&host.bounded());
+        assert!(kept.contains("Always answer in Dutch."), "{kept}");
+        assert!(kept.trim_end().ends_with("and then?"), "{kept}");
+        assert_eq!(host.make_room().await, None, "once is enough");
+    }
+
+    #[tokio::test]
+    async fn a_summary_that_failed_is_tried_again_in_the_next_turn() {
+        let mut host = roomy(500, Err(LlmError::Transport));
+        host.push_assistant(&"word ".repeat(120), &[], None);
+        host.push_user("next".into());
+        assert_eq!(host.make_room().await, None);
+        assert!(host.compaction_failed);
+        let asked = Asked::default();
+        host.transport = Arc::new(Playback::new(Vec::new(), asked).with_summary(Ok("Short.")));
+        assert!(host.make_room().await.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_typed_note_does_not_push_out_the_task() {
+        let (mut host, _) = host(
+            ToolCalling::Native,
+            vec![Ok(generated("ok", Vec::new(), None))],
+        );
+        let live = Arc::new(Live::default());
+        live.typed("mind the tests");
+        host.listen(live);
+        host.push_assistant(&"word ".repeat(100), &[], None);
+        host.generate(&mut Collect::default()).await.expect("reply");
+        let kept = render_text(&fit_messages(host.conversation(), 100));
+        assert!(kept.starts_with("the task"), "{kept}");
+        assert!(kept.contains("mind the tests"), "{kept}");
     }
 
     #[tokio::test]

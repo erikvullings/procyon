@@ -117,7 +117,7 @@ holds exactly one object (`ok`, `answer`, `steps`, `changes`, `usage`, `wall_ms`
 | `--auto-approve` | answer every approval with yes |
 | `--context-window TOKENS` | the model's context window; older history is summarised to stay inside it (default: what the endpoint reports, else 32768) |
 | `--max-steps N` | stop after N model calls that made tool calls (**default: no limit**) |
-| `--timeout S` | stop the whole run after S seconds |
+| `--timeout S` | stop the whole run after S seconds, connecting MCP servers and reading piped input included (exit code 1); not for a chat |
 | `--json` | print one JSON report instead of the answer |
 | `--no-allow-edits`, `--no-web`, ... | turn a switch off that the config file has on |
 | `--trajectory FILE`, `--atif FILE` | record the run as JSON lines, or as a Harbor ATIF v1.8 document |
@@ -270,6 +270,8 @@ A run has no step limit by default, so its conversation would grow until the end
   results, stay word for word; large old results are cut to one line first, and only if that is not
   enough are the older steps summarised. A compaction that would not make the history smaller is
   skipped.
+- **Earlier turns of a chat** are summarised the same way before they would be dropped. What you type
+  during a turn is added to it and does not replace the task. Team members' jobs are summarised too.
 - **Visible:** a stderr line `compacted history: 14 -> 6 messages`, a `compaction` event in the
   `--trajectory` and `--atif` files, and `"compactions": N` in the `--json` report.
 - **If the summary fails** (endpoint error), that is said once and the oldest steps are dropped
@@ -296,8 +298,10 @@ only, loopback only): Ollama (11434), LM Studio (1234), oMLX (8000, 8001), llama
 `mlx_lm.server` (8080), mlx-serve (11234), Jan (1337), Unsloth Studio (8888), vLLM (8000) and SGLang
 (30000). It writes every switch with its default and one profile per chat model, named
 `server/model`. It never changes what is in the file, but it **removes the profile of a model its
-server no longer lists**. Such a profile stays, and is reported, when it is the `default_profile`,
-a team names it, or you gave it settings; a server that does not answer changes nothing. In a terminal,
+server no longer lists** (the old file is kept in `config.toml.bak`). Such a profile stays, and is
+reported, when it is the `default_profile`, a team names it, or you gave it settings or a comment; a
+server that does not answer, or whose list may be cut short, changes nothing. A file made by an older
+version may say `native_tools = false`: remove that line to let the protocol decide. In a terminal,
 `config refresh` then shows every model: move with the arrow keys, tick with space, and Enter saves
 (Esc keeps things as they are). An unticked model loses its profile and is listed in `skip_models`,
 so later refreshes leave it out; the file as it was is kept in `config.toml.bak`. Then pick the

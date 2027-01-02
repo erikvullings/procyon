@@ -85,6 +85,37 @@ impl Lines for StdinLines {
     }
 }
 
+/// Puts the terminal back as it was when dropped: a prompt that is still open when the program is
+/// told to end leaves it without echo.
+#[derive(Debug)]
+pub struct Terminal {
+    #[cfg(unix)]
+    before: Option<rustix::termios::Termios>,
+}
+
+impl Terminal {
+    /// Remembers how the terminal is now.
+    pub fn kept() -> Self {
+        Self {
+            #[cfg(unix)]
+            before: rustix::termios::tcgetattr(rustix::stdio::stdin()).ok(),
+        }
+    }
+}
+
+impl Drop for Terminal {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(before) = &self.before {
+            let _ = rustix::termios::tcsetattr(
+                rustix::stdio::stdin(),
+                rustix::termios::OptionalActions::Now,
+                before,
+            );
+        }
+    }
+}
+
 /// Drops what the terminal holds that nobody has read.
 #[cfg(unix)]
 fn flush_terminal() {

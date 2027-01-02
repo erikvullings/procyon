@@ -131,6 +131,9 @@ pub fn match_edit(content: &str, edit: &EditRequest) -> Result<(String, EditMatc
         _ if edit.replace_all => return Ok((content.replace(&old, &new), EditMatch::Exact)),
         _ => return Err(EditError::Ambiguous { count }),
     }
+    if let Some(edited) = at_the_end(content, &old, &new) {
+        return Ok((edited, EditMatch::TrailingWhitespace));
+    }
     let (trailing, candidate) = whitespace_matches(content, &old, false);
     if let Some((range, _)) = candidate {
         return replace_match(content, range, new, EditMatch::TrailingWhitespace);
@@ -149,6 +152,21 @@ pub fn match_edit(content: &str, edit: &EditRequest) -> Result<(String, EditMatc
         trailing,
         indentation,
     })
+}
+
+/// `content` with its last lines `old` replaced, when they lack the line break that `old` ends in:
+/// a hunk of a patch always has one, a file need not.
+fn at_the_end(content: &str, old: &str, new: &str) -> Option<String> {
+    let bare = |text: &str| -> Option<usize> {
+        let text = text.strip_suffix('\n')?;
+        Some(text.strip_suffix('\r').unwrap_or(text).len())
+    };
+    let sought = &old[..bare(old)?];
+    let kept = content.strip_suffix(sought)?;
+    if sought.is_empty() || !(kept.is_empty() || kept.ends_with('\n')) {
+        return None;
+    }
+    Some(format!("{kept}{}", &new[..bare(new).unwrap_or(new.len())]))
 }
 
 fn replace_match(

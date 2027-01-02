@@ -1,7 +1,6 @@
 //! One run: the tools, the permission policy, the prompt, the turn loop and its report.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -16,9 +15,10 @@ use sendril_agent::trajectory::{AgentInfo, TrajectoryEnd, TrajectoryRecorder};
 use sendril_agent::{
     AskPersonPack, ExecPack, FileChangesPack, FileOpsPack, FilesPack, Message, PackPolicy,
     PermissionMode, PlanBoard, PlanPack, Policy, Question, ResultFilter, SkillIndex, SkillRoots,
-    SkillsPack, SourceRegistry, ToolCalling, ToolContext, ToolPack, ToolRegistry, TurnEnd,
-    TurnEvent, TurnHost as _, TurnOptions, Typed, UNTRUSTED_RESULTS_NOTE, UsageTally, WebAccess,
-    WebPack, WebSearch, compose_system_prompt, offer_skill_search, redact_secrets, run_turn,
+    SkillsPack, SourceRegistry, ToolCalling, ToolContext, ToolOutput, ToolPack, ToolRegistry,
+    TurnEnd, TurnEvent, TurnHost as _, TurnOptions, Typed, UNTRUSTED_RESULTS_NOTE, UsageTally,
+    WebAccess, WebPack, WebSearch, compose_system_prompt, offer_skill_search, redact_secrets,
+    run_turn,
 };
 use sendril_agent::{
     CallOutcome, CommandRunner as _, FileChange, Permission, PermissionRule, SkillSource,
@@ -38,7 +38,7 @@ use crate::limit::{Limited, Machines};
 use crate::model::{Endpoint, EndpointHost, Looker, ModelError, Notices, Room, Setup};
 use crate::report::{RunOutcome, RunReport, Usage};
 use crate::sessions::Sessions;
-use crate::steer::Live;
+use crate::steer::{Live, said};
 use crate::stop::Stop;
 use crate::subagents::{Crew, Delegate, Job, Shop, lead_section, members};
 use crate::team::Team;
@@ -91,8 +91,6 @@ pub struct RunOptions {
     pub vision: bool,
     /// Most model calls with tool calls; `None` is no limit.
     pub max_steps: Option<usize>,
-    /// Longest the whole run may take; `None` is no limit.
-    pub timeout: Option<Duration>,
     /// The model's context window in tokens when the person gave one; `None` asks the endpoint.
     pub context_window: Option<u64>,
 }
@@ -310,13 +308,9 @@ fn session_id() -> String {
 }
 
 /// How a turn that did not answer is told to the person.
-fn unfinished(end: &TurnEnd<Question>, timed_out: bool, limit: Option<Duration>) -> String {
+fn unfinished(end: &TurnEnd<Question>, stop: &Stop) -> String {
     match end {
-        TurnEnd::Cancelled if timed_out => format!(
-            "stopped after the {}-second limit",
-            limit.map_or(0, |limit| limit.as_secs())
-        ),
-        TurnEnd::Cancelled => "the run was stopped".to_owned(),
+        TurnEnd::Cancelled => stop.reason(),
         TurnEnd::StepLimit => "stopped at the step limit".to_owned(),
         TurnEnd::LoopStopped(note) => note.clone(),
         TurnEnd::Interrupted { interrupt, .. } => {
@@ -425,22 +419,15 @@ pub trait Dialogue: Send {
 const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// `turn`, dropped when `stop` is stopped and it does not end soon: a command or a model call
-/// that would run on is ended by the drop. Without `stop` the turn is only waited for.
-async fn stoppable<E>(
-    turn: impl Future<Output = Result<TurnEnd<Question>, E>>,
-    stop: Option<&Stop>,
-) -> Result<TurnEnd<Question>, E> {
-    let mut turn = std::pin::pin!(turn);
-    let Some(stop) = stop else {
-        return turn.await;
-    };
+/// that would run on is ended by the drop, and there is no outcome.
+async fn stoppable<W: Future>(turn: W, stop: &Stop) -> Option<W::Output> {
     let token = stop.token();
     tokio::select! {
-        result = &mut turn => result,
+        result = turn => Some(result),
         () = async {
             token.cancelled().await;
             tokio::time::sleep(STOP_GRACE).await;
-        } => Ok(TurnEnd::Cancelled),
+        } => None,
     }
 }
 
@@ -670,27 +657,6 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     if !options.skill_list {
         skills.set_unlisted();
     }
-    let timed_out = Arc::new(AtomicBool::new(false));
-    let timer = options.timeout.map(|limit| {
-        let (flag, stop) = (Arc::clone(&timed_out), stop.clone());
-        tokio::spawn(async move {
-            tokio::time::sleep(limit).await;
-            flag.store(true, Ordering::SeqCst);
-            stop.stop();
-        })
-    });
-    let interrupt = {
-        let stop = stop.clone();
-        tokio::spawn(async move {
-            while tokio::signal::ctrl_c().await.is_ok() {
-                if !stop.is_stopped() {
-                    eprintln!("· stopping the turn…");
-                }
-                stop.stop();
-            }
-        })
-    };
-
     let machines = team
         .as_ref()
         .map(|team| Arc::new(Machines::new(team.calls_per_machine).with(&team.servers)));
@@ -954,11 +920,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         if dialogue.survives_stop() {
             stop.renew();
         }
-        let next = tokio::select! {
-            input = dialogue.next() => input,
-            () = stop.token().cancelled_owned() => None,
-        };
-        let Some(input) = next else {
+        let Some(input) = stop.unless(dialogue.next()).await.flatten() else {
             break;
         };
         live.begin_turn();
@@ -1019,11 +981,18 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
                     },
                 };
                 let output = serving(
-                    crew.run(&ctx, &job, &stop, Arc::clone(&approver)),
+                    stoppable(crew.run(&ctx, &job, &stop, Arc::clone(&approver)), &stop),
                     background.as_deref(),
                     &*approver,
                 )
-                .await;
+                .await
+                .unwrap_or_else(|| ToolOutput::error(format!("{name} was stopped"), stop.reason()));
+                // It had what was typed meanwhile, so that starts no turn of its own; the lead
+                // reads it here.
+                let asked = live
+                    .taken_by_members()
+                    .into_iter()
+                    .fold(asked, |asked, note| format!("{asked}\n\n{}", said(&note)));
                 on_event(TurnEvent::Step(output.step.clone()));
                 for change in &output.changes {
                     on_event(TurnEvent::FileChanged(change.clone()));
@@ -1188,17 +1157,25 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             Some(hint) => format!("{message}\n\n{hint}"),
             None => message,
         });
+        // What was said before is summarised while there is room to, not dropped when there is none.
+        if let Some(made) = host.make_room().await {
+            on_event(TurnEvent::Compacted {
+                before: made.before,
+                after: made.after,
+            });
+        }
         // A turn that stops at a question goes on once the person has answered it.
         let result = loop {
             let result = serving(
                 stoppable(
                     run_turn(&mut host, &registry, &ctx, &turn, &mut on_event),
-                    dialogue.survives_stop().then_some(&stop),
+                    &stop,
                 ),
                 background.as_deref(),
                 &*approver,
             )
-            .await;
+            .await
+            .unwrap_or(Ok(TurnEnd::Cancelled));
             let Ok(TurnEnd::Interrupted { call, interrupt }) = &result else {
                 break result;
             };
@@ -1211,22 +1188,24 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             let Some(answer) = answer else {
                 break result;
             };
-            host.push_user(chosen(interrupt, answer));
+            // Not a message of its own: the task stays the message the turn is about.
+            host.push_note(&format!(
+                "The person answers: {}",
+                chosen(interrupt, answer)
+            ));
         };
         let seen = std::mem::take(&mut *events.lock().unwrap_or_else(PoisonError::into_inner));
         for event in seen {
             recorder.observe(&event);
         }
-        let timed_out = timed_out.load(Ordering::SeqCst);
         let ended = match result {
             Ok(TurnEnd::Answer(text)) => Ended::answered(text),
             Ok(end) => {
-                let reason = unfinished(&end, timed_out, options.timeout);
+                let reason = unfinished(&end, &stop);
                 Ended::without_answer(TrajectoryEnd::of_turn(&end), reason, Exit::Unfinished)
             }
             Err(ModelError::Llm(sendril_llm::LlmError::Cancelled)) if stop.is_stopped() => {
-                let reason = unfinished(&TurnEnd::Cancelled, timed_out, options.timeout);
-                Ended::without_answer(TrajectoryEnd::Cancelled, reason, Exit::Unfinished)
+                Ended::without_answer(TrajectoryEnd::Cancelled, stop.reason(), Exit::Unfinished)
             }
             Err(error) => Ended::failed(error.to_string(), Exit::Endpoint),
         };
@@ -1236,7 +1215,7 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
         }
         dialogue.turn_done(host.conversation(), ended.problem.as_deref());
         ran = Some(ended);
-        if stop.is_stopped() && (!dialogue.survives_stop() || timed_out) {
+        if stop.is_stopped() && (!dialogue.survives_stop() || stop.is_ended()) {
             break;
         }
     }
@@ -1248,6 +1227,14 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
             on_event(TurnEvent::FileChanged(change));
         }
     }
+    // Stopped before the task reached the model.
+    if ran.is_none() && stop.is_stopped() && !dialogue.survives_stop() {
+        ran = Some(Ended::without_answer(
+            TrajectoryEnd::Cancelled,
+            stop.reason(),
+            Exit::Unfinished,
+        ));
+    }
     // A chat left before its first message.
     let Some(Ended {
         end,
@@ -1258,10 +1245,6 @@ pub async fn converse<T: LlmProbeTransport + 'static>(
     else {
         return Err(CliError::EmptyTask);
     };
-    if let Some(timer) = timer {
-        timer.abort();
-    }
-    interrupt.abort();
     if let Some(line) = tally.line() {
         console.info(&line);
         steps.push(line);

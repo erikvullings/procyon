@@ -42,7 +42,7 @@ mod window;
 mod workspace;
 mod worktree;
 
-use std::io::IsTerminal as _;
+use std::io::{IsTerminal as _, Write as _};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -63,27 +63,33 @@ use crate::report::Files;
 use crate::session::{Console, Services};
 use crate::sessions::{Session, Sessions};
 use crate::shown::visible;
-use crate::stop::Stop;
+use crate::stop::{Ending, Stop};
 use crate::web::{PublicWeb, Searxng};
 
 /// Prints the answer on stdout and everything else on stderr.
 struct StdConsole {
     json: bool,
+    stop: Stop,
 }
 
 impl Console for StdConsole {
     fn answer(&self, line: &str) {
         if !self.json {
-            println!("{}", visible(line));
+            // Whoever read the answer is gone (`| head`): the run has nobody to work for.
+            if writeln!(std::io::stdout(), "{}", visible(line)).is_err() {
+                self.stop.end(Ending::OutputClosed);
+            }
         }
     }
 
     fn info(&self, text: &str) {
-        eprintln!("· {}", visible(text));
+        // Nothing to be done when nobody reads it.
+        let _ = writeln!(std::io::stderr(), "· {}", visible(text));
     }
 
     fn thought(&self, text: &str) {
-        eprintln!("{}", console::style(visible(text)).for_stderr().dim());
+        let text = console::style(visible(text)).for_stderr().dim();
+        let _ = writeln!(std::io::stderr(), "{text}");
     }
 }
 
@@ -129,7 +135,16 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     let env = ProcessEnv;
     let home = dirs::home_dir();
     let path = config::config_path(&env, home.as_deref());
-    let console = Arc::new(StdConsole { json: args.json });
+    let stop = Stop::default();
+    let console = Arc::new(StdConsole {
+        json: args.json,
+        stop: stop.clone(),
+    });
+    let files = Files {
+        trajectory: args.trajectory.as_deref(),
+        atif: args.atif.as_deref(),
+    };
+    report::check_files(&files)?;
     // A first run that names no endpoint looks for the local servers and writes what it finds.
     if let Some(path) = &path
         && !path.exists()
@@ -148,6 +163,11 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     };
     let mut flags = args.model_flags();
     let settings = config::resolve(&flags, &env, &file)?;
+    let chatting = matches!(mode, Mode::Chat { .. });
+    let _terminal = chatting.then(input::Terminal::kept);
+    // A time limit is for a run nobody watches. It covers what comes before the model too.
+    let _watch = stop::watch(&stop, settings.timeout.filter(|_| !chatting));
+    let stopped = || CliError::Stopped(stop.reason());
     // A path the config file names is relative to that file; a flag's to where we are.
     let listed_in = settings
         .mcp
@@ -159,7 +179,10 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     let servers = match &listed_in {
         Some(path) => {
             let listed = mcp::load(path, &args.workspace, &env)?;
-            let servers = Servers::connect(listed).await;
+            let servers = stop
+                .unless(Servers::connect(listed))
+                .await
+                .ok_or_else(stopped)?;
             for line in &servers.report {
                 console.info(line);
             }
@@ -167,8 +190,6 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         }
         None => None,
     };
-    let chatting = matches!(mode, Mode::Chat { .. });
-    let stop = Stop::default();
     let lines = lines_for(chatting, dirs::home_dir().as_deref());
     let mut chat = None;
     // One for the whole chat, so that a report waiting at `/team` still arrives.
@@ -176,7 +197,7 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     let mut task = args.task.clone().unwrap_or_default();
     let resume = match mode {
         Mode::Run => {
-            if let Some(input) = piped::read_piped() {
+            if let Some(input) = stop.unless(piped::read_piped()).await.ok_or_else(stopped)? {
                 eprintln!("· with {} bytes from standard input", input.len());
                 task = piped::with_input(&task, &input);
             }
@@ -253,8 +274,6 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         let (Some(resume), Some(background)) = (&resume, background) else {
             break session::run(&options, services, &task, &settings.model).await;
         };
-        // A time limit is for a run nobody watches.
-        options.timeout = None;
         if chat.is_none() {
             chat = Some(chat_for(
                 &args,
@@ -297,16 +316,12 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
         return Ok(Exit::Answered);
     }
     let outcome = outcome?;
-    report::write_files(
-        &outcome,
-        &Files {
-            trajectory: args.trajectory.as_deref(),
-            atif: args.atif.as_deref(),
-        },
-    )?;
+    // The report first: what the run did must be known whatever happens to the files.
     if args.json {
         match serde_json::to_string(&outcome.report) {
-            Ok(json) => println!("{json}"),
+            Ok(json) => {
+                let _ = writeln!(std::io::stdout(), "{json}");
+            }
             Err(error) => eprintln!("sendril: the report cannot be written: {error}"),
         }
     } else if let Some(error) = &outcome.report.error
@@ -314,7 +329,11 @@ async fn run(args: RunArgs, mode: Mode) -> Result<Exit, CliError> {
     {
         eprintln!("sendril: {error}");
     }
-    Ok(outcome.exit)
+    let unwritten = report::write_files(&outcome.trajectory, &files);
+    for error in &unwritten {
+        eprintln!("sendril: {error}");
+    }
+    Ok(unwritten.first().map_or(outcome.exit, CliError::exit))
 }
 
 /// The chat to hold: a new session, or the one asked for.

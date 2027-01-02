@@ -2,10 +2,15 @@
 //! worked out in memory against the file as it is, shown as a unified diff, and written only after
 //! the policy or the person allowed it and only when the file is still what the diff was made from.
 
+use std::borrow::Cow;
+use std::io::Write as _;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use tokio::sync::{Mutex, MutexGuard};
+
 use sendril_agent::edit::{EditMatch, EditRequest, MAX_EDITED_FILE_BYTES, try_edits};
 use sendril_agent::{
     ApprovalKind, CallOutcome, FileApproval, FileChange, FileChanges, ToolContext, ToolOutput,
@@ -14,6 +19,15 @@ use sendril_agent::{
 
 use crate::approval::{Approver, Question, QuestionKind};
 use crate::workspace::{Workspace, WorkspacePath};
+
+/// Held from the last look at a file until it is written. Sub-agents each have a [`LocalChanges`]
+/// of their own; without this, two that change one file at once both succeed and one is lost.
+static WRITING: Mutex<()> = Mutex::const_new(());
+
+/// Waits until nobody else writes.
+pub async fn writing() -> MutexGuard<'static, ()> {
+    WRITING.lock().await
+}
 
 /// The file changes of one run over one [`Workspace`].
 pub struct LocalChanges {
@@ -136,6 +150,7 @@ impl LocalChanges {
                 );
             }
         }
+        let _alone = writing().await;
         // The file may have changed while the person decided.
         let now = match &change {
             Change::Write { before: None, .. } => None,
@@ -327,6 +342,7 @@ impl LocalChanges {
         {
             return declined;
         }
+        let _alone = writing().await;
         if let Err(error) = self.workspace.unmoved(target) {
             return ToolOutput::error(step, error.to_string());
         }
@@ -357,22 +373,93 @@ async fn copy_new(from: &WorkspacePath, to: &WorkspacePath) -> std::io::Result<u
     Ok(bytes)
 }
 
-/// Writes `text` to the file; a new file never replaces one that appeared meanwhile.
+/// Writes `text` to the file; a new file never replaces one that appeared meanwhile. Done whole on
+/// a thread of its own, also when the turn is stopped meanwhile.
 async fn write_text(target: &WorkspacePath, text: &str, create_new: bool) -> std::io::Result<()> {
-    use tokio::io::AsyncWriteExt as _;
-    let mut options = tokio::fs::OpenOptions::new();
-    options.write(true);
-    if create_new {
-        options.create_new(true);
-    } else {
-        options.truncate(true).create(true);
-        // Not through a link put there since the check.
-        #[cfg(unix)]
-        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
+    let (path, text) = (target.absolute().to_path_buf(), text.to_owned());
+    tokio::task::spawn_blocking(move || {
+        if create_new {
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            options.open(&path)?.write_all(text.as_bytes())
+        } else {
+            replace_text(&path, &text)
+        }
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
+/// Replaces the text of the file at `path`. The new text is written beside it first, so that a full
+/// disk leaves the old one.
+fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::other("it is no longer a plain file"));
     }
-    let mut file = options.open(target.absolute()).await?;
-    file.write_all(text.as_bytes()).await?;
-    file.flush().await
+    let beside = (!has_other_names(&metadata))
+        .then(|| write_beside(path, text, metadata.permissions()))
+        .and_then(Result::ok);
+    if let Some(beside) = beside {
+        return std::fs::rename(&beside, path).inspect_err(|_| {
+            let _ = std::fs::remove_file(&beside);
+        });
+    }
+    // Its folder takes no new file, or another name leads to the same one: written in place.
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).truncate(true);
+    // Not through a link put there since the check.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        rustix::fs::OFlags::NOFOLLOW.bits().cast_signed(),
+    );
+    options.open(path)?.write_all(text.as_bytes())
+}
+
+/// Hard links would part ways when one of them is replaced.
+#[cfg(unix)]
+fn has_other_names(metadata: &std::fs::Metadata) -> bool {
+    std::os::unix::fs::MetadataExt::nlink(metadata) > 1
+}
+
+#[cfg(not(unix))]
+fn has_other_names(_metadata: &std::fs::Metadata) -> bool {
+    false
+}
+
+/// A new file next to `path` that holds `text`.
+fn write_beside(
+    path: &Path,
+    text: &str,
+    permissions: std::fs::Permissions,
+) -> std::io::Result<std::path::PathBuf> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let beside = path.with_file_name(format!(".{name}.sendril-{}", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    let mut file = options.write(true).create_new(true).open(&beside)?;
+    let written = file
+        .set_permissions(permissions)
+        .and_then(|()| file.write_all(text.as_bytes()))
+        .and_then(|()| file.sync_all());
+    drop(file);
+    written.map(|()| beside.clone()).inspect_err(|_| {
+        let _ = std::fs::remove_file(&beside);
+    })
+}
+
+/// `text` with the byte order mark and the line ends of `before`, which the model is not shown.
+fn in_the_style_of<'a>(before: &str, text: &'a str) -> Cow<'a, str> {
+    const MARK: char = '\u{feff}';
+    let mut styled = Cow::Borrowed(text);
+    let breaks = before.matches('\n').count();
+    if before.matches("\r\n").count() * 2 > breaks && !text.contains("\r\n") {
+        styled = Cow::Owned(styled.replace('\n', "\r\n"));
+    }
+    if before.starts_with(MARK) && !text.starts_with(MARK) {
+        styled = Cow::Owned(format!("{MARK}{styled}"));
+    }
+    styled
 }
 
 /// Whether a text the model wants written exceeds the size limit.
@@ -436,6 +523,7 @@ impl FileChanges for LocalChanges {
         {
             return declined;
         }
+        let _alone = writing().await;
         // Checked again: the person may have taken a while.
         if tokio::fs::symlink_metadata(target.absolute()).await.is_ok() {
             return ToolOutput::error(step, format!("{to} appeared meanwhile."));
@@ -472,6 +560,7 @@ impl FileChanges for LocalChanges {
         {
             return declined;
         }
+        let _alone = writing().await;
         let copied = match self.ready(&source, &target) {
             Ok(()) => copy_new(&source, &target).await,
             Err(error) => Err(error),
@@ -517,6 +606,10 @@ impl FileChanges for LocalChanges {
             }
         } else {
             None
+        };
+        let content = &*match &before {
+            Some(before) => in_the_style_of(before, content),
+            None => Cow::Borrowed(content),
         };
         if before.as_deref() == Some(content) {
             return ToolOutput::error(step, "the file already holds exactly this text.");
@@ -601,6 +694,62 @@ mod tests {
         assert_eq!(asked.len(), 1);
         assert!(asked[0].body.contains("-two\n+TWO"), "{}", asked[0].body);
         assert_eq!(asked[0].title, "Edit a.txt (+1 -1)");
+    }
+
+    #[tokio::test]
+    async fn two_who_change_one_file_at_once_do_not_lose_either_change() {
+        let skills = SkillCatalogue::default();
+        for _ in 0..20 {
+            let folder = tempfile::tempdir().expect("tempdir");
+            fs::write(folder.path().join("a.txt"), "one\ntwo\n").expect("file");
+            let workspace = Workspace::open(folder.path()).expect("workspace");
+            let edit = |old: &str, new: &str| {
+                let changes = LocalChanges::new(workspace.clone(), Arc::new(AutoApprove));
+                let request = EditRequest {
+                    path: "a.txt".into(),
+                    old_text: old.into(),
+                    new_text: new.into(),
+                    replace_all: false,
+                };
+                let ctx = ToolContext::new(&skills);
+                async move { changes.edit(&ctx, request).await.kind == CallOutcome::Ok }
+            };
+            let (first, second) = tokio::join!(edit("one", "1"), edit("two", "2"));
+            let text = fs::read_to_string(folder.path().join("a.txt")).expect("text");
+            // Whoever came second may be told to read the file again.
+            assert!(first || second);
+            assert_eq!((text.contains('1'), text.contains('2')), (first, second));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_replaced_file_keeps_its_line_ends_its_mark_and_its_mode() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let file = folder.path().join("run.sh");
+        fs::write(&file, "\u{feff}one\r\ntwo\r\n").expect("file");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("mode");
+        }
+        let workspace = Workspace::open(folder.path()).expect("workspace");
+        let changes = LocalChanges::new(workspace, Arc::new(AutoApprove));
+        let skills = SkillCatalogue::default();
+        let output = changes
+            .replace(&ToolContext::new(&skills), "run.sh", "1\n2\n")
+            .await;
+        assert_eq!(output.kind, CallOutcome::Ok, "{}", output.text);
+        assert_eq!(
+            fs::read_to_string(&file).expect("text"),
+            "\u{feff}1\r\n2\r\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&file).expect("file").permissions().mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+        assert_eq!(fs::read_dir(folder.path()).expect("folder").count(), 1);
     }
 
     #[tokio::test]

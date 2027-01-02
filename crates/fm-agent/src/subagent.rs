@@ -10,13 +10,16 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::ToolCalling;
+use crate::compact::TurnCompaction;
 use crate::dialect::Dialect;
 use crate::message::{Message, ToolCallRecord};
 use crate::registry::{ToolRegistry, ToolSpec, compose_system_prompt};
 use crate::reply::{ModelReply, Reasoning};
 use crate::skills::SkillCatalogue;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
-use crate::turn::{ReplySink, TurnEnd, TurnEvent, TurnHost, TurnOptions, run_turn};
+use crate::turn::{
+    CompactReason, Compacted, ReplySink, TurnEnd, TurnEvent, TurnHost, TurnOptions, run_turn,
+};
 
 /// What the host gives the `task` tool to run a nested turn.
 #[async_trait]
@@ -43,6 +46,16 @@ pub trait SubAgents: Send + Sync {
     /// nothing, so they only read.
     fn workplace<'a>(&'a self, ctx: ToolContext<'a>) -> ToolContext<'a> {
         ctx
+    }
+    /// Makes room in a sub-agent's conversation: what [`TurnHost::compact`] is asked, usually
+    /// answered with [`compact_turn`](crate::compact::compact_turn). By default nothing is done,
+    /// so a long job grows until the endpoint refuses it.
+    async fn compact(
+        &self,
+        _messages: &[Message],
+        _reason: CompactReason,
+    ) -> Option<TurnCompaction> {
+        None
     }
     /// Whether the person stopped the request, which stops every sub-agent.
     fn is_cancelled(&self) -> bool;
@@ -101,6 +114,15 @@ impl TurnHost for Nested<'_> {
 
     fn push_note(&mut self, text: &str) {
         self.messages.push(Message::Note(text.to_owned()));
+    }
+
+    async fn compact(&mut self, reason: CompactReason) -> Result<Option<Compacted>, String> {
+        let Some(done) = self.agents.compact(&self.messages, reason).await else {
+            return Ok(None);
+        };
+        let compacted = done.compacted;
+        done.apply(&mut self.messages);
+        Ok(Some(compacted))
     }
 
     fn is_cancelled(&self) -> bool {
@@ -315,6 +337,17 @@ mod tests {
         fn is_cancelled(&self) -> bool {
             self.stopped.load(Ordering::SeqCst)
         }
+        async fn compact(&self, messages: &[Message], _: CompactReason) -> Option<TurnCompaction> {
+            (messages.len() > 3).then(|| TurnCompaction {
+                pin: 0,
+                tail: vec![Message::Note("in short".into())],
+                summarised: true,
+                compacted: Compacted {
+                    before: 2,
+                    after: 1,
+                },
+            })
+        }
         async fn generate(
             &self,
             system: &str,
@@ -381,6 +414,15 @@ mod tests {
         stopped.stopped.store(true, Ordering::SeqCst);
         let outcome = run(&stopped, json!({"description": "d", "prompt": "p"})).await;
         assert!(text(&outcome).contains("stopped the request"));
+    }
+
+    #[tokio::test]
+    async fn a_long_job_is_summarised_by_the_host() {
+        let call = r#"TOOL {"tool":"upper","word":"a"}"#;
+        let fake = Fake::new(&[call, call, "done"]);
+        run(&fake, json!({"description": "d", "prompt": "p"})).await;
+        // The task and two exchanges became the task and a note.
+        assert_eq!(*fake.seen.lock().unwrap(), [1, 3, 2]);
     }
 
     #[tokio::test]

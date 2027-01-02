@@ -53,7 +53,7 @@ fn a_unified_diff_of_two_files_with_git_headers() {
         parse_patch(diff).unwrap(),
         vec![
             update("one.txt", &[("a\nb\nc\n", "a\nB\nc\n")]),
-            update("two.txt", &[("x\n", "y\n")]),
+            update("two.txt", &[("x\n", "y")]),
         ]
     );
 }
@@ -420,4 +420,35 @@ fn the_footprint_names_every_file_and_falls_back_to_anything() {
         <ApplyPatch as TypedTool<()>>::footprint(&ApplyPatch, &args("")),
         Footprint::anything()
     );
+}
+
+#[test]
+fn a_hunk_changes_the_last_line_of_a_file_without_a_final_newline() {
+    use crate::edit::try_edits;
+    let edited = |file: &str, patch: &str| {
+        let patches = parse_patch(patch).unwrap();
+        let FilePatch::Update { path, hunks } = &patches[0] else {
+            panic!("{patches:?}");
+        };
+        try_edits(file, &edits_of(path, hunks).unwrap()).unwrap().0
+    };
+    let plain = "*** Begin Patch\n*** Update File: a\n@@\n one\n-two\n+2\n*** End Patch";
+    assert_eq!(edited("one\ntwo", plain), "one\n2");
+    assert_eq!(edited("one\r\ntwo", plain), "one\r\n2");
+    // With git's own marks the final newline comes and goes as the patch says.
+    let added = "--- a/a\n+++ b/a\n@@\n one\n-two\n\\ No newline at end of file\n+2\n";
+    assert_eq!(edited("one\ntwo", added), "one\n2\n");
+    let taken = "--- a/a\n+++ b/a\n@@\n one\n-two\n+2\n\\ No newline at end of file\n";
+    assert_eq!(edited("one\ntwo\n", taken), "one\n2");
+}
+
+#[test]
+fn a_rename_in_a_unified_diff_is_refused_not_ignored() {
+    for patch in [
+        "--- a/old\n+++ b/new\n@@\n-x\n+y\n",
+        "diff --git a/old b/new\nsimilarity index 100%\nrename from old\nrename to new\n",
+    ] {
+        let error = parse_patch(patch).unwrap_err().to_string();
+        assert!(error.contains("moving a file is not supported"), "{error}");
+    }
 }

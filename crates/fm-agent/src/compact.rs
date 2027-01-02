@@ -31,7 +31,7 @@ const COMPACT_SYSTEM: &str = "You summarise the earlier part of a conversation b
 pub const TURN_COMPACT_SYSTEM: &str = "You summarise the earlier steps of a task an assistant is \
      working on with tools, so it can continue without them. Write these sections, in this order, \
      and leave a section out when it has nothing: \
-     Commands run and their outcome; Files changed; Approaches that failed (dead ends not to \
+     What the person added meanwhile (in their words); Commands run and their outcome; Files changed; Approaches that failed (dead ends not to \
      try again); Open todos (from the plan, if there is one); Facts still needed (names, paths, \
      figures, findings the next steps rely on). Add nothing that is not in the text. Plain text or \
      simple Markdown, at most 400 words, answer with the summary only.";

@@ -54,7 +54,6 @@ fn options(folder: &Path) -> RunOptions {
         mechanism: None,
         auto_approve: false,
         max_steps: None,
-        timeout: None,
         context_window: None,
         plan: false,
         vision: false,
@@ -506,14 +505,14 @@ async fn the_trajectory_and_atif_files_are_written() {
     .await;
     let out = tempfile::tempdir().expect("tempdir");
     let (jsonl, atif) = (out.path().join("t.jsonl"), out.path().join("t.atif.json"));
-    crate::report::write_files(
-        &run.outcome,
+    let unwritten = crate::report::write_files(
+        &run.outcome.trajectory,
         &crate::report::Files {
             trajectory: Some(&jsonl),
             atif: Some(&atif),
         },
-    )
-    .expect("written");
+    );
+    assert!(unwritten.is_empty());
     let lines = fs::read_to_string(&jsonl).expect("jsonl");
     assert!(lines.lines().count() >= 3, "{lines}");
     assert!(lines.contains("\"type\":\"model\""), "{lines}");
@@ -2048,4 +2047,68 @@ async fn a_chat_goes_on_after_a_turn_that_lacked_a_tool() {
         assert!(problem.as_deref().expect("a reason").contains("exec"));
     }
     assert_eq!(recorded_tools(&outcome).len(), 2, "once per turn");
+}
+
+/// Runs `task` under `stop` with a model that answers as scripted, at most ten seconds.
+async fn run_until(
+    stop: &Stop,
+    configure: impl FnOnce(&mut RunOptions),
+    outcomes: Vec<Result<sendril_llm::ChatOutcome, sendril_llm::LlmError>>,
+) -> RunOutcome {
+    let folder = tempfile::tempdir().expect("tempdir");
+    let mut options = options(folder.path());
+    configure(&mut options);
+    let services = Services {
+        transport: Playback::new(outcomes, Asked::default()),
+        request: request(),
+        calling: ToolCalling::Native,
+        approver: Arc::new(AutoApprove),
+        console: Arc::new(Memory::default()),
+        home: None,
+        web: None,
+        search: None,
+        sources: None,
+        stop: stop.clone(),
+        team: None,
+        background: None,
+    };
+    let run = run(&options, services, "do the task", "scripted");
+    tokio::time::timeout(Duration::from_secs(10), run)
+        .await
+        .expect("it is stopped")
+        .expect("a run")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_time_limit_stops_a_command_that_is_running() {
+    let stop = Stop::default();
+    let _watch = crate::stop::watch(&stop, Some(Duration::from_secs(1)));
+    let sleep = json!({"command": "sleep 30", "explanation": "wait"});
+    let outcome = run_until(
+        &stop,
+        |options| {
+            options.allow_exec = true;
+            options.unsandboxed = true;
+        },
+        vec![Ok(generated("", call("1", "exec", sleep), None))],
+    )
+    .await;
+    assert_eq!(outcome.exit, Exit::Unfinished);
+    assert_eq!(
+        outcome.report.error.as_deref(),
+        Some("stopped after the 1-second limit")
+    );
+}
+
+#[tokio::test]
+async fn a_limit_that_passes_before_the_first_turn_is_told_as_one() {
+    let stop = Stop::default();
+    stop.end(crate::stop::Ending::TimeLimit(Duration::from_secs(1)));
+    let outcome = run_until(&stop, |_| {}, Vec::new()).await;
+    assert_eq!(outcome.exit, Exit::Unfinished);
+    assert_eq!(
+        outcome.report.error.as_deref(),
+        Some("stopped after the 1-second limit")
+    );
 }

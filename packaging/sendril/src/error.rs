@@ -60,6 +60,9 @@ pub enum CliError {
     /// `--json` reports one run, not a conversation: exit code 2.
     #[error("sendril chat prints as it goes; --json is for run")]
     ChatJson,
+    /// The run was stopped before its task reached the model: exit code 1.
+    #[error("{0}")]
+    Stopped(String),
     /// The model endpoint failed: exit code 3.
     #[error("the model endpoint failed: {0}")]
     Model(#[from] ModelError),
@@ -222,6 +225,7 @@ impl CliError {
     pub fn exit(&self) -> Exit {
         match self {
             Self::Model(_) => Exit::Endpoint,
+            Self::Stopped(_) => Exit::Unfinished,
             _ => Exit::Usage,
         }
     }
